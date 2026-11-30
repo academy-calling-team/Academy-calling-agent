@@ -5,6 +5,7 @@
 """
 import json
 import logging
+import re
 import sqlite3
 import time
 from contextlib import closing
@@ -91,6 +92,27 @@ def _one_syllable_off(seen: str, name: str) -> bool:
     return len(diff) == 1 and all("가" <= ch <= "힣" for ch in diff[0])
 
 
+VEHICLE_WORD = {"shuttle": "등원", "pickup": "하원"}
+
+
+def _asking_turns(turns: list, request: dict) -> dict[int, list[str]]:
+    """차량 질문마다 AI가 그 차량을 처음 묻는 차례 번호 → 문의 장소명. 학원이 답하기 전이라 AI는 지시받은 장소만 말한다."""
+    asking: dict[int, list[str]] = {}
+    for q in request.get("questions", []):
+        word, name = VEHICLE_WORD.get(q["question_code"]), ((q.get("location") or {}).get("name") or "").strip()
+        if not word or len(name) < 3:
+            continue
+        i = next((k for k, t in enumerate(turns) if t.speaker == "agent" and word in t.text and "차량" in t.text), None)
+        if i is not None:
+            asking.setdefault(i, []).append(name)
+    return asking
+
+
+def _fix_asked_place(text: str, name: str) -> str:
+    """길이와 끝 글자가 같은 한글 낱말(예: 신사동 ↔ 침산동)을 문의 장소명으로 바꾼다. 낱말 첫머리에서만 찾는다."""
+    return re.sub(rf"(?<![가-힣])[가-힣]{{{len(name) - 1}}}{re.escape(name[-1])}", name, text)
+
+
 def align_place_names(turns: list, request: dict) -> list:
     """판정에만 넘기는 전사: AI 발화 속 장소명이 받아쓰기에서 한 글자 틀렸으면 문의 장소명으로 맞춘다.
 
@@ -98,16 +120,22 @@ def align_place_names(turns: list, request: dict) -> list:
     판정기가 '문의 위치를 확인하지 않았다'며 등원 차량을 미확인으로 바꿨다(다시 돌리면 가능·미확인이 섞임).
     AI는 지시받은 장소명만 말하므로 AI 발화만 고친다. 학원 발화는 다른 동네를 말했을 수 있어 그대로 둔다.
     세 글자 이상인 이름만 본다(두 글자는 한 글자 차이 나는 말이 너무 많다). 화면에 보내는 전사는 원문 그대로다.
+
+    11/30 시험 통화에서는 '침산동'이 '신사동'(두 글자 차이)으로 적혀 등원 차량이 '미질문'이 됐다. 그래서 AI가 차량을
+    처음 묻는 차례만은, 길이와 끝 글자가 같은 장소명이면 몇 글자가 다르든 문의 장소명으로 맞춘다.
     """
     names = {q["location"]["name"].strip() for q in request.get("questions", []) if q.get("location")}
     names |= set(((request.get("student") or {}).get("region") or "").split())
     names = sorted((n for n in names if len(n) >= 3), key=len, reverse=True)
-    if not names:
+    asking = _asking_turns(turns, request)
+    if not names and not asking:
         return turns
     aligned = []
-    for turn in turns:
+    for k, turn in enumerate(turns):
         text = turn.text
         if turn.speaker == "agent":
+            for name in asking.get(k, []):
+                text = _fix_asked_place(text, name)
             for name in names:
                 i = 0
                 while i + len(name) <= len(text):
@@ -148,7 +176,8 @@ def lesson_skip_rule(questions: list[dict]) -> str:
     def batchim(word):  # 마지막 글자에 받침이 있는가 (조사 은/는, 과/와)
         return (ord(word[-1]) - 0xAC00) % 28 != 0
     names = later[0] if len(later) == 1 else f"{later[0]}{'과' if batchim(later[0]) else '와'} {later[1]}"
-    return f"맞는 반이 없다고 하면 {names}{'은' if batchim(later[-1]) else '는'} 묻지 않고 다음 질문으로 넘어간다.\n"
+    return (f"맞는 반이 없다고 하면 {names}{'은' if batchim(later[-1]) else '는'} 묻지 않고 다음 질문으로 넘어간다. "
+            "건너뛰기 전에 맞는 반이 없다는 답을 한 번 되짚어 확인한다.\n")
 
 
 def build_instruction(request: dict, *, reference_at: str | None = None) -> tuple[str, dict]:
@@ -159,10 +188,10 @@ def build_instruction(request: dict, *, reference_at: str | None = None) -> tupl
         location = question.get('location')
         if location and question['question_code'] == 'shuttle':
             asks.append(f"등원 차량으로 {json.dumps(location['name'], ensure_ascii=False)}({location['kind']})에서 "
-                        '학생을 태워 학원으로 데려올 수 있는지, 가능하면 운행 시간')
+                        '학생을 태워 학원으로 데려올 수 있는지')
         elif location and question['question_code'] == 'pickup':
             asks.append(f"하원 차량으로 학원에서 {json.dumps(location['name'], ensure_ascii=False)}({location['kind']})까지 "
-                        '학생을 데려다줄 수 있는지, 가능하면 운행 시간')
+                        '학생을 데려다줄 수 있는지')
         else:
             asks.append(QUESTIONS[question['question_code']][0])
     asks.append(CONSULT[0])

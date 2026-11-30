@@ -46,6 +46,9 @@ QUESTION = {
     "class_time": "수업 요일과 시간(값은 answered/redirect/unknown/not_asked)",
 }
 CONSULT = "질문 기간(기본: 이번 주 남은 날)에 학부모 상담 일정을 잡을 수 있음. 상담 제도가 있다는 말만으로는 yes 아님"
+# 요약 단계에 넘기는 항목 이름. 코드(pickup)만 주면 요약에 '픽업'이 나왔다(11/30 시험 통화)
+NAME = {"shuttle": "등원 차량", "pickup": "하원 차량", "level_fit": "맞는 반", "vacancy": "남은 자리",
+        "level_test": "레벨 테스트", "class_time": "수업 요일·시간", "consult": "상담"}
 
 RULES = """판정 순서(위에서부터 처음 해당하는 값에서 멈춘다):
 1. 물었나: AI가 이 질문을 묻지 않았고 학원도 먼저 말하지 않았으면 not_asked. 학원이 먼저 답했으면 물은 것으로 본다.
@@ -107,7 +110,8 @@ reason_text: 왜 이렇게 판정했는지 한 문장(학부모에게 보일 수
 SUMMARY_SYSTEM = """당신은 학원 통화 결과를 학부모에게 보여 줄 한 줄 요약으로 쓰는 작성자다. 판정은 이미 끝났고 바꾸지 않는다.
 항목마다 판정 값과 학원 원문이 주어진다. 원문에 있는 내용만 쓰고, 원문에 없는 숫자·요일·시각·오전/오후·인원·금액을 덧붙이지 않는다.
 한국어로 30자 안팎, 학원 말 기준으로 쓴다. 원문은 화면에 따로 나가므로 짧게 쓴다.
-판정이 unknown이면 '확인하지 못함'의 뜻이 드러나게, redirect이면 어떤 경로로 확인하라고 했는지가 드러나게 쓴다."""
+판정이 unknown이면 '확인하지 못함'의 뜻이 드러나게, redirect이면 어떤 경로로 확인하라고 했는지가 드러나게 쓴다.
+요약 앞에 항목 이름을 붙이지 않는다. 항목을 말해야 하면 등원 차량·하원 차량처럼 부르고, '셔틀'·'픽업'이라는 말과 괄호는 쓰지 않는다."""
 
 WD = "월화수목금토일"
 
@@ -218,7 +222,7 @@ def review_message(code, first, other, turns, questions, time_context):
 
 
 def summary_message(items):
-    lines = [f"- {code}: 판정 {st}" + (f", 조건 {cond}" if cond else "") + f"\n  학원 원문: {src or '(없음)'}"
+    lines = [f"- {code} ({NAME.get(code, code)}): 판정 {st}" + (f", 조건 {cond}" if cond else "") + f"\n  학원 원문: {src or '(없음)'}"
              for code, st, cond, src in items]
     return "항목별 판정과 학원 원문:\n" + "\n".join(lines)
 
