@@ -695,6 +695,9 @@ def test_location_directions_and_call_day_reach_the_instruction():
     assert '등원 차량으로' in instruction and '하원 차량으로 학원에서' in instruction
     assert 'None 거주' not in instruction and '거주 지역 미입력' in instruction
     assert variables['timezone'] == 'Asia/Seoul'
+    # 운행 시간은 묻지 않는다(11/30): 따로 다시 묻고 되짚느라 차량 질문마다 10초 넘게 늘었고, 판정은 장소 확인만 본다
+    assert '운행 시간' not in instruction
+    assert all('시간' not in QUESTIONS[c][0] for c in ('shuttle', 'pickup'))
 
 
 def test_location_and_time_context_reach_judgement_without_leaking_to_answers(monkeypatch):
@@ -1098,3 +1101,37 @@ def test_build_result_judges_aligned_names_but_keeps_raw_transcript():
     assert "침산동 집 근처" in seen[0][3] and not any("춘산동" in t for t in seen[0])
     assert "춘산동" in result["transcript"][3]["text"]  # 화면에 보내는 전사는 원문
     assert result["answers"][0]["evidence_turns"] == [3, 4]
+
+
+from real_call import lesson_skip_rule  # noqa: E402
+
+
+def test_no_class_answer_is_recapped_before_skipping():
+    # 맞는 반이 없다는 답을 잘못 들으면 자리·시간 두 질문이 통째로 빠지므로, 건너뛰기 전에 한 번 확인한다(11/30)
+    rule = lesson_skip_rule([{"question_code": c} for c in ("level_fit", "vacancy", "class_time")])
+    assert "맞는 반이 없다고 하면 자리와 수업 시간은 묻지 않고" in rule
+    assert "건너뛰기 전에 맞는 반이 없다는 답을 한 번 되짚어 확인한다" in rule
+
+
+@pytest.mark.parametrize("code, word", [("shuttle", "등원"), ("pickup", "하원")])
+def test_align_place_names_fixes_first_vehicle_question_even_two_syllables_off(code, word):
+    # 11/30 통화 B(역할극): 상담원은 '침산동'이라고 했는데 전사가 '신사동'(두 글자 차이)으로 적어 등원 차량이 '미질문'이 됐다
+    request = real_request(questions=[
+        {"question_id": "q1", "question_code": code, "location": {"kind": "집 근처", "name": "침산동"}}])
+    turns = [_Turn("agent", 0, "안녕하세요. 학부모님을 대신해 문의드리는 AI 상담원입니다."),
+             _Turn("agent", 1, f"신사동 집 근처 {word} 차량을 이용할 수 있을까요?"),
+             _Turn("academy", 2, "신사동은 안 가요."),
+             _Turn("agent", 3, "신사동 쪽은 안 가신다는 말씀이시죠?")]
+    aligned = align_place_names(turns, request)
+    assert aligned[1].text == f"침산동 집 근처 {word} 차량을 이용할 수 있을까요?"
+    assert aligned[0] is turns[0]
+    assert aligned[2] is turns[2]  # 학원 말은 다른 동네일 수 있어 그대로
+    assert aligned[3] is turns[3]  # 처음 묻는 차례만 고친다(뒤의 되짚기는 학원 말을 따라 했을 수 있음)
+
+
+def test_summary_stage_gets_item_names_instead_of_codes():
+    # 11/30 통화 A: 요약 단계가 코드(pickup)만 받아 화면 요약에 '픽업'이 나왔다
+    msg = tiered_judge.summary_message([("pickup", "unknown", None, "네, 끝나고 침산동까지 데려다 드려요."),
+                                        ("shuttle", "yes", None, "네, 가능합니다.")])
+    assert "pickup (하원 차량)" in msg and "shuttle (등원 차량)" in msg
+    assert "'픽업'" in tiered_judge.SUMMARY_SYSTEM
