@@ -61,7 +61,7 @@ export default function Shell({ children }: { children: ReactNode }) {
     <>
       <aside className="sidebar">
         <Link className="brand" to="/" aria-label="학원의신 홈">
-          <img className="logo" src="/brand-mark.svg" alt="" />
+          <img className="logo" src="/favicon.ico" alt="" />
           <span>
             학원의신<small>AI CONSULTATION</small>
           </span>

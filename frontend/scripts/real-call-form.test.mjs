@@ -177,8 +177,19 @@ test('registration requires explicit consent and login then loads owned inquirie
     await page.getByRole('button', { name: '회원가입 ↗' }).click();
     assert.equal(submissions.length, 0);
     await page.locator('[name=terms_agreed]').check();
+    const overseasConsent = page.getByRole('checkbox', { name: '개인정보 국외 이전에 동의합니다. (필수)', exact: true });
+    assert.equal(await overseasConsent.isChecked(), false);
+    assert.equal(await overseasConsent.getAttribute('aria-describedby'), 'overseas-transfer-description');
+    await page.getByRole('button', { name: '회원가입 ↗' }).click();
+    assert.equal(await overseasConsent.evaluate((input) => input.validity.valueMissing), true);
+    assert.equal(submissions.length, 0);
+    await overseasConsent.check();
     await page.getByRole('button', { name: '회원가입 ↗' }).click();
     await page.waitForURL('**/login');
+    // Client-side navigation can update the URL before React commits the login form.
+    await page.getByRole('heading', { name: '다시 만나 반가워요', exact: true }).waitFor();
+    await page.locator('[name=overseas_transfer_agreed]').waitFor({ state: 'detached' });
+    assert.equal(await page.locator('[name=overseas_transfer_agreed]').count(), 0);
     assert.equal(submissions.length, 1);
     assert.equal(submissions[0].terms_agreed, true);
     await page.locator('[name=login_name]').fill('fixture');
@@ -247,6 +258,7 @@ test('academy preview registers, saves, reloads, validates overlap and isolates 
     await page.locator('[name=password]').fill('fixture-password-123');
     await page.locator('[name=confirm_password]').fill('fixture-password-123');
     await page.locator('[name=terms_agreed]').check();
+    await page.locator('[name=overseas_transfer_agreed]').check();
     await page.getByRole('button', { name: '회원가입 ↗' }).click();
     await page.waitForURL('**/login?preview=mock');
     await page.locator('[name=password]').fill('fixture-password-123');
