@@ -15,6 +15,7 @@ export default function AuthPage({ mode }: { mode: 'login' | 'register' }) {
   const [password, setPassword] = useState('');
   const [confirm, setConfirm] = useState('');
   const [terms, setTerms] = useState(false);
+  const [overseasTransfer, setOverseasTransfer] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
   const [formError, setFormError] = useState('');
   const [submitting, setSubmitting] = useState(false);
@@ -60,6 +61,10 @@ export default function AuthPage({ mode }: { mode: 'login' | 'register' }) {
     }
     if (register && !terms) {
       setFormError('이용약관에 동의해 주세요.');
+      return;
+    }
+    if (register && !overseasTransfer) {
+      setFormError('개인정보 국외 이전에 동의해 주세요.');
       return;
     }
     setSubmitting(true);
@@ -184,6 +189,22 @@ export default function AuthPage({ mode }: { mode: 'login' | 'register' }) {
                 <input type="checkbox" name="terms_agreed" required checked={terms} onChange={(e) => setTerms(e.target.checked)} />
                 이용약관에 동의합니다. (필수)
               </label>
+              <label className="auth-terms">
+                <input
+                  type="checkbox"
+                  name="overseas_transfer_agreed"
+                  required
+                  checked={overseasTransfer}
+                  disabled={submitting}
+                  aria-describedby="overseas-transfer-description"
+                  onChange={(e) => setOverseasTransfer(e.target.checked)}
+                />
+                개인정보 국외 이전에 동의합니다. (필수)
+              </label>
+              <p id="overseas-transfer-description" className="summary-note">
+                AI 전화 상담 및 상담 결과 제공을 위해 상담에 포함된 개인정보가 국외의 AI·음성 처리 서비스로 전송·처리될 수 있습니다.
+                동의를 거부할 수 있으나, 동의하지 않으면 회원가입을 진행할 수 없습니다.
+              </p>
             </>
           ) : null}
           <p id="auth-form-error" className="auth-error" role="alert" aria-live="polite">
