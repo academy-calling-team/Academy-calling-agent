@@ -186,6 +186,9 @@ test('registration requires explicit consent and login then loads owned inquirie
     await overseasConsent.check();
     await page.getByRole('button', { name: '회원가입 ↗' }).click();
     await page.waitForURL('**/login');
+    // Client-side navigation can update the URL before React commits the login form.
+    await page.getByRole('heading', { name: '다시 만나 반가워요', exact: true }).waitFor();
+    await page.locator('[name=overseas_transfer_agreed]').waitFor({ state: 'detached' });
     assert.equal(await page.locator('[name=overseas_transfer_agreed]').count(), 0);
     assert.equal(submissions.length, 1);
     assert.equal(submissions[0].terms_agreed, true);
