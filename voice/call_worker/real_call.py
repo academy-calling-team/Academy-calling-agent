@@ -469,7 +469,9 @@ def opening_consent(turns):
     for index, turn in enumerate(turns):
         text = ''.join(ch for ch in turn.text if ch.isalnum())
         if turn.speaker == 'agent':
-            heard_agent_identity |= 'AI비서' in text or 'AI상담원' in text
+            heard_agent_identity |= any(
+                label in text.lower() for label in ('ai비서', 'ai상담원', '에이아이비서', '에이아이상담원')
+            )
             heard_recording_notice |= '녹음' in text
             if heard_agent_identity and heard_recording_notice and '국외이전' in text and '동의하시나요' in text:
                 awaiting_reply = True

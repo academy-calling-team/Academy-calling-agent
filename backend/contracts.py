@@ -202,6 +202,8 @@ class ResultInput(StrictModel):
         if self.overseas_transfer_consent is not None:
             if self.outcome != 'answered':
                 raise ValueError('Overseas transfer consent requires a human answer')
+            if self.overseas_transfer_consent == 'granted' and self.disclosure_played is not True:
+                raise ValueError('Overseas transfer consent requires the opening disclosure')
             if self.overseas_transfer_consent != 'granted' and (
                 self.transcript or self.recording_url or any(a.asked for a in self.answers)
                 or self.consult_accepted is not None or self.consult is not None or self.callback_requested
