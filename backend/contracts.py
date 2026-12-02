@@ -161,6 +161,7 @@ class ResultInput(StrictModel):
     callback_reason_text: ReasonText | None = None
     callback_source_text: ReasonText | None = None
     end_reason: EndReason | None = None
+    overseas_transfer_consent: Literal['granted', 'refused', 'unconfirmed'] | None = None
     @field_validator('callback_reason_text', 'callback_source_text')
     @classmethod
     def nonblank_callback_text(cls, value):
@@ -198,6 +199,14 @@ class ResultInput(StrictModel):
         for explanation in [*self.answers, *([self.consult] if self.consult is not None else [])]:
             if not set(explanation.evidence_turns or []).issubset(known_turns):
                 raise ValueError('Evidence must reference explicitly numbered turns in this result')
+        if self.overseas_transfer_consent is not None:
+            if self.outcome != 'answered':
+                raise ValueError('Overseas transfer consent requires a human answer')
+            if self.overseas_transfer_consent != 'granted' and (
+                self.transcript or self.recording_url or any(a.asked for a in self.answers)
+                or self.consult_accepted is not None or self.consult is not None or self.callback_requested
+            ):
+                raise ValueError('A call without overseas transfer consent cannot contain consultation data')
         if self.outcome != 'answered':
             if self.consult_accepted is not None or self.available_times or self.latency is not None:
                 raise ValueError('Non-human connection must not contain consultation or latency')

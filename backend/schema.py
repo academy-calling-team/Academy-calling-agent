@@ -89,7 +89,9 @@ accounts=week6('accounts',
     Column('enabled',Boolean,nullable=False,default=True),
     Column('failed_logins',Integer,nullable=False,default=0),
     Column('locked_until',DateTime),
-    Column('terms_agreed_at',DateTime,nullable=True))
+    Column('terms_agreed_at',DateTime,nullable=True),
+    Column('overseas_transfer_consent_source',String(20),nullable=True),
+    Column('overseas_transfer_agreed_at',DateTime,nullable=True))
 academy_profiles=week6('academy_profiles',
     Column('academy_id',String(36),ForeignKey(academies.c.id),primary_key=True),
     Column('owner_id',String(36),ForeignKey(accounts.c.user_id),nullable=False,unique=True),

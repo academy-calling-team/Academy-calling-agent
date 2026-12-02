@@ -27,7 +27,7 @@ def fingerprint(value):
 def result_payload(body):
     payload = body.model_dump(mode='json')
     # Additive fields must not change the hash of a result sent by a legacy worker.
-    for name in ('consult', 'callback_reason_text', 'callback_source_text', 'end_reason'):
+    for name in ('consult', 'callback_reason_text', 'callback_source_text', 'end_reason', 'overseas_transfer_consent'):
         if payload[name] is None:
             del payload[name]
     explanations = payload['answers'] + ([payload['consult']] if 'consult' in payload else [])
@@ -519,6 +519,8 @@ class Service:
                     fixed_checks=['consult_accepted','available_times'],disclosure_text=self.policy.disclosure_text,
                     policy=dict(max_reask=1,max_seconds=self.policy.max_seconds,is_retry=attempt>1),
                     is_mock=ac['is_mock'])
+                if not ac['is_mock']:
+                    payload['overseas_transfer_consent_required'] = True
                 c.execute(calls.insert().values(id=cid,inquiry_id=row['id'],attempt_no=attempt,status='reserved',
                     created_at=self.now(),deadline=self.now()+timedelta(seconds=self.policy.result_timeout_seconds),
                     dispatch_payload=payload,delivery_count=0))
@@ -594,8 +596,10 @@ class Service:
             revision=previous['revision'] if previous else 0
             if body.base_revision!=revision: raise HTTPException(409,'Review revision conflict; reload before editing')
             current=previous['payload'] if previous else original['payload']
+            if current.get('overseas_transfer_consent') in ('refused', 'unconfirmed'):
+                raise HTTPException(422, 'A call without overseas transfer consent cannot be corrected')
             # An older reviewer may only send fields it knows. Preserve omitted additions.
-            for name in ('consult', 'callback_reason_text', 'callback_source_text', 'end_reason'):
+            for name in ('consult', 'callback_reason_text', 'callback_source_text', 'end_reason', 'overseas_transfer_consent'):
                 if name not in body.payload.model_fields_set and name in current:
                     payload[name] = deepcopy(current[name])
             if len(body.payload.transcript) == len(current['transcript']):
@@ -697,6 +701,10 @@ class Service:
             if prior:
                 if prior['call_id']!=cid or prior['payload_hash']!=fp: raise HTTPException(409,'Immutable result conflict')
                 return dict(duplicate=True,applied=prior['applied'])
+            if (body.outcome == 'answered'
+                    and (call['dispatch_payload'] or {}).get('overseas_transfer_consent_required')
+                    and body.overseas_transfer_consent is None):
+                raise HTTPException(422, 'Overseas transfer consent result required')
             expected={q['id']:q['code'] for q in c.execute(select(questions).where(
                 questions.c.inquiry_id==call['inquiry_id'])).mappings()}
             if {a.question_id:a.question_code for a in body.answers}!=expected:

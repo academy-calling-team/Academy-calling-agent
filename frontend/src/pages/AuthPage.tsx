@@ -76,7 +76,7 @@ export default function AuthPage({ mode }: { mode: 'login' | 'register' }) {
         await submitBackendAuth(register ? 'register' : 'login', {
           login_name: loginName,
           password,
-          ...(register ? { terms_agreed: terms, account_type: accountType } : {}),
+          ...(register ? { terms_agreed: terms, overseas_transfer_agreed: overseasTransfer, account_type: accountType } : {}),
         });
       }
       setPendingLogin(loginName);

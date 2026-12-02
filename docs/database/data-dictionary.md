@@ -111,6 +111,8 @@
 | failed_logins | INTEGER | 예 |   | 0 |
 | locked_until | DATETIME | 아니오 |   |  |
 | terms_agreed_at | DATETIME | 아니오 |   |  |
+| overseas_transfer_consent_source | VARCHAR(20) | 아니오 |   |  |
+| overseas_transfer_agreed_at | DATETIME | 아니오 |   |  |
 - None: login_name
 
 ## w5_calls

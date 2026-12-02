@@ -198,9 +198,23 @@ def build_instruction(request: dict, *, reference_at: str | None = None) -> tupl
     instant = datetime.fromisoformat(reference_at) if reference_at else datetime.now(timezone.utc)
     local = instant.astimezone(ZoneInfo('Asia/Seoul'))
     lines = "\n".join(f"{i}. {text}" for i, text in enumerate(asks, 1))
+    consent_instruction = ''
+    if request.get('overseas_transfer_consent_required'):
+        consent_instruction = (
+            '가장 먼저 아래 문구를 그대로 말하고 응답을 기다린다.\n'
+            '안녕하세요, 학부모님을 대신해 연락드린 AI 비서입니다. '
+            '이 통화는 녹음되며 상담과 결과 제공을 위해 음성과 대화 내용이 '
+            '국외의 AI·음성 처리 서비스로 이전됩니다. '
+            '동의하지 않으시면 통화를 종료합니다. 국외 이전에 동의하시나요? '
+            '동의하시면 동의합니다라고 말씀해 주세요.\n'
+            '상대가 동의합니다라고 명시적으로 답한 뒤에만 학생 정보를 언급하거나 아래 질문을 시작한다. '
+            '거부하면 짧게 인사하고 즉시 끝낸다. 답이 없거나 애매하면 한 번만 다시 묻고, '
+            '그래도 동의를 확인하지 못하면 끝낸다. 동의 전에는 재통화 시간도 묻지 않는다.\n'
+        )
+    opening = consent_instruction or f"첫인사의 고지 문구: {request['disclosure_text']}\n"
     instruction = (
         f"{request['academy_name']}에 학부모를 대신해 문의하는 통화다.\n"
-        f"첫인사의 고지 문구: {request['disclosure_text']}\n"
+        f"{opening}"
         f"학생: {describe_student(s)}.\n"
         f"통화 기준 일시: {local.isoformat()} (한국 시간, {'월화수목금토일'[local.weekday()]}요일). "
         '오늘·내일·이번 주·요일은 문의 접수일이 아닌 이 통화 시점을 기준으로 확인한다. '
@@ -285,7 +299,9 @@ class RealCalls:
             return False
         segments, summary = [], None
         if call.get("status") == "completed" and call.get("answeredBy") != "machine":
-            segments, summary = self._transcript(provider_id)
+            segments, summary = self._transcript(
+                provider_id, include_summary=not request.get('overseas_transfer_consent_required')
+            )
         return self._finish(store, call_id, request, call, summary, segments,
                             reference_at=self.provider_calls.started_at(call_id))
 
@@ -299,12 +315,14 @@ class RealCalls:
             store.mark_rejected(call_id, f"events {detail}")
         return outcome == "ok"
 
-    def _transcript(self, provider_id: str) -> tuple[list[dict], dict | None]:
+    def _transcript(self, provider_id: str, *, include_summary: bool = True) -> tuple[list[dict], dict | None]:
         waited = 0.0
         requested = False
         while waited <= self.transcript_wait_sec:
             t = self.clawops.get_transcript(provider_id)
             if t.get("status") == "completed":
+                if not include_summary:
+                    return t.get('segments') or [], None
                 summary = self.clawops.get_summary(provider_id)
                 return t.get("segments") or [], (summary.get("resultJson") if summary.get("status") == "completed" else None)
             if t.get("status") == "failed":
@@ -442,12 +460,42 @@ def mark_skipped_lessons(answers: list[dict]) -> None:
             answer["detail"] = SKIPPED_NO_CLASS
 
 
+def opening_consent(turns):
+    """Require the exact affirmative response to the opening question before using any consultation turns."""
+    awaiting_reply = False
+    heard_agent_identity = False
+    heard_recording_notice = False
+    asked = False
+    for index, turn in enumerate(turns):
+        text = ''.join(ch for ch in turn.text if ch.isalnum())
+        if turn.speaker == 'agent':
+            heard_agent_identity |= 'AI비서' in text or 'AI상담원' in text
+            heard_recording_notice |= '녹음' in text
+            if heard_agent_identity and heard_recording_notice and '국외이전' in text and '동의하시나요' in text:
+                awaiting_reply = True
+                asked = True
+            elif awaiting_reply and not text.endswith('동의합니다라고말씀해주세요'):
+                awaiting_reply = False
+        elif awaiting_reply:
+            if text in {'동의합니다', '네동의합니다', '예동의합니다', '국외이전에동의합니다',
+                        '네국외이전에동의합니다', '예국외이전에동의합니다'}:
+                return 'granted', turns[index + 1:], asked
+            if text.startswith(('동의하지않', '동의안', '동의못', '동의를거부', '아니요', '아니오')):
+                return 'refused', [], asked
+    return 'unconfirmed', [], asked
+
+
 def build_result(call_id: str, request: dict, call: dict, summary: dict | None, segments: list[dict],
                  judge=None, *, reference_at: str | None = None) -> dict:
     outcome, rejection = outcome_of(call)
     connected = outcome == "answered"
     turns = to_turns(segments) if connected else []
     notes = ""
+    consent = None
+    opening_played = None
+    if connected and request.get('overseas_transfer_consent_required'):
+        consent, turns, opening_played = opening_consent(turns)
+        summary = None
     if connected and turns:
         context = dict(request.get('time_context') or {})
         if reference_at:
@@ -460,8 +508,11 @@ def build_result(call_id: str, request: dict, call: dict, summary: dict | None, 
         mark_skipped_lessons(answers)
         disclosure = disclosure_played(turns)
     else:
-        reason, detail = ("unknown", "전사를 받지 못해 확인하지 못함") if connected else ("not_asked", NOT_CONNECTED_DETAIL)
-        answers = [{"question_id": q['question_id'], "question_code": q['question_code'], "asked": connected, "answered": False, "yes_no": None, "reason": reason, "detail": detail}
+        asked = connected and consent in (None, 'granted')
+        reason, detail = ('unknown', '전사를 받지 못해 확인하지 못함') if asked else ('not_asked', NOT_CONNECTED_DETAIL)
+        if connected and not asked:
+            detail = '국외 이전 동의를 받지 못해 문의를 진행하지 않음'
+        answers = [{"question_id": q['question_id'], "question_code": q['question_code'], "asked": asked, "answered": False, "yes_no": None, "reason": reason, "detail": detail}
                    for q in request["questions"]]
         consult, times, disclosure, explanation = None, [], None, None
     transcript = number_transcript(turns, [*answers, *([explanation] if explanation else [])])
@@ -478,12 +529,14 @@ def build_result(call_id: str, request: dict, call: dict, summary: dict | None, 
         "result_id": f"result_{call_id}",
         "outcome": outcome,
         # 연결이 안 된 통화는 고지, 상담, 지연, 전사를 만들지 않는다 (목업과 같은 규칙)
-        "disclosure_played": disclosure if connected else None,
+        "disclosure_played": opening_played if consent is not None else disclosure,
+        **({'overseas_transfer_consent': consent} if consent is not None else {}),
         "consult_accepted": consult if connected else None,
         "available_times": times if connected else [],
         "answers": answers,
         "unresolved": unresolved,
-        "summary_text": (str(core)[:2000] if core else
+        "summary_text": ('국외 이전 동의를 받지 못해 문의를 진행하지 않음'
+                         if consent in ('refused', 'unconfirmed') else str(core)[:2000] if core else
                          (f"{len(answers)}개 중 {confirmed}개 확인" if connected else "연결되지 않아 모든 항목이 미확인")),
         "notes": notes,
         "latency": None,

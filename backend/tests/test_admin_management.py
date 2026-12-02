@@ -84,7 +84,7 @@ def test_every_management_route_requires_actual_admin(managed, route, method):
 
 def test_signup_cannot_select_admin_role_and_academy_account_is_not_admin(managed):
     e=managed
-    body=dict(login_name='owner_'+uuid4().hex[:12],password='Synthetic_Owner123!',terms_agreed=True,account_type='academy')
+    body=dict(login_name='owner_'+uuid4().hex[:12],password='Synthetic_Owner123!',terms_agreed=True,overseas_transfer_agreed=True,account_type='academy')
     assert e['client'].post('/auth/register',json={**body,'role':'admin'}).status_code==422
     registered=e['client'].post('/auth/register',json=body)
     assert registered.status_code==201 and registered.json()['role']=='member'
@@ -230,7 +230,7 @@ def test_delete_permission_failure_rolls_back_all_children(managed):
 
 def test_registered_owner_edit_observes_admin_version_and_academy_delete_preserves_owner(managed):
     e=managed
-    credentials=dict(login_name='profile_'+uuid4().hex[:12],password='Synthetic_Owner123!',terms_agreed=True,account_type='academy')
+    credentials=dict(login_name='profile_'+uuid4().hex[:12],password='Synthetic_Owner123!',terms_agreed=True,overseas_transfer_agreed=True,account_type='academy')
     owner=e['client'].post('/auth/register',json=credentials).json()
     token=e['client'].post('/auth/login',json={k:credentials[k] for k in ['login_name','password']}).json()['access_token']
     auth={'Authorization':'Bearer '+token}

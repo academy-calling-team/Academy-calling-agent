@@ -16,6 +16,8 @@ class AuthStore:
     def register(self,body):
         if not body.terms_agreed:
             raise HTTPException(422, 'Terms consent required')
+        if not body.overseas_transfer_agreed:
+            raise HTTPException(422, 'Overseas transfer consent required')
         hashed=PASSWORDS.hash(body.password.get_secret_value())
         with self.service.engine.begin() as c:
             self.service.lock(c)
@@ -24,6 +26,7 @@ class AuthStore:
             user_id=uid()
             # An unreachable legacy digest satisfies the old schema without issuing an old token.
             c.execute(users.insert().values(id=user_id,token_hash=digest(secrets.token_urlsafe(32))))
+            agreed_at = self.service.now()
             c.execute(accounts.insert().values(
                 user_id=user_id,
                 login_name=body.login_name,
@@ -32,7 +35,9 @@ class AuthStore:
                 account_type=body.account_type,
                 enabled=True,
                 failed_logins=0,
-                terms_agreed_at=self.service.now()
+                terms_agreed_at=agreed_at,
+                overseas_transfer_consent_source='explicit',
+                overseas_transfer_agreed_at=agreed_at
             ))
         return dict(inquirer_id=user_id,login_name=body.login_name,role='member',account_type=body.account_type)
     def login(self,body):

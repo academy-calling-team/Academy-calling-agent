@@ -1135,3 +1135,39 @@ def test_summary_stage_gets_item_names_instead_of_codes():
                                         ("shuttle", "yes", None, "네, 가능합니다.")])
     assert "pickup (하원 차량)" in msg and "shuttle (등원 차량)" in msg
     assert "'픽업'" in tiered_judge.SUMMARY_SYSTEM
+
+
+
+@pytest.mark.parametrize(
+    ('reply', 'status'),
+    [('네, 동의합니다.', 'granted'), ('아니요, 동의하지 않습니다.', 'refused'), ('네, 말씀하세요.', 'unconfirmed')],
+)
+def test_opening_requires_explicit_overseas_transfer_consent(reply, status):
+    request = {**real_request(), 'overseas_transfer_consent_required': True}
+    instruction, _ = build_instruction(request)
+    assert instruction.index('국외 이전에 동의하시나요?') < instruction.index('학생:')
+    segments = copy.deepcopy(SEGMENTS)
+    segments[1]['text'] = 'AI 비서입니다. 이 통화는 녹음됩니다. 국외 이전에 동의하시나요?'
+    segments[2]['text'] = reply
+    calls_to_judge = []
+
+    class Judge:
+        def judge(self, *args, **kwargs):
+            calls_to_judge.append(args)
+            raise AssertionError('test judge')
+
+    result = build_result('consent-test', request, {'status': 'completed', 'duration': 44},
+                          {'coreSummary': '외부 요약은 사용하지 않음'}, segments,
+                          None if status == 'granted' else Judge())
+    check_schema(result)
+    assert result['outcome'] == 'answered'
+    assert result['overseas_transfer_consent'] == status
+    assert result['disclosure_played'] is True
+    assert '외부 요약은 사용하지 않음' not in result['summary_text']
+    if status == 'granted':
+        assert result['transcript'] and result['answers'][0]['answered']
+        assert all('동의' not in turn['text'] for turn in result['transcript'])
+    else:
+        assert result['transcript'] == [] and result['recording_url'] is None
+        assert all(not answer['asked'] for answer in result['answers'])
+        assert not result['callback_requested'] and not calls_to_judge

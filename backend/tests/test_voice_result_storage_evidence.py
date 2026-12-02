@@ -11,6 +11,7 @@ def register_academy_owner(client, engine, academy_id, login_name='academy_owner
         'login_name': login_name,
         'password': 'AcademyPassword123!',
         'terms_agreed': True,
+        'overseas_transfer_agreed': True,
         'account_type': 'academy',
     })
     assert reg.status_code == 201, reg.text

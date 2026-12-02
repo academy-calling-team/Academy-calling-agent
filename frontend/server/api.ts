@@ -192,7 +192,7 @@ export async function handleApi(request: Request): Promise<Response | null> {
     const action = authMatch[1] as 'register' | 'login' | 'logout';
     try {
       if (!backendUrl()) return json({ message: '계정 서비스를 사용할 수 없습니다.' }, 503);
-      let body: { login_name: string; password: string; terms_agreed?: boolean; account_type?: 'parent' | 'academy' } | undefined;
+      let body: { login_name: string; password: string; terms_agreed?: boolean; overseas_transfer_agreed?: boolean; account_type?: 'parent' | 'academy' } | undefined;
       if (action !== 'logout') {
         const input = (await request.json()) as Record<string, unknown>;
         if (
@@ -210,7 +210,11 @@ export async function handleApi(request: Request): Promise<Response | null> {
           if (input.terms_agreed !== true) {
             return json({ message: '회원가입을 진행하려면 이용약관에 동의해 주세요.' }, 422);
           }
+          if (input.overseas_transfer_agreed !== true) {
+            return json({ message: '회원가입을 진행하려면 개인정보 국외 이전에 동의해 주세요.' }, 422);
+          }
           body.terms_agreed = true;
+          body.overseas_transfer_agreed = true;
           if (input.account_type !== undefined) {
             if (input.account_type !== 'parent' && input.account_type !== 'academy') {
               return json({ message: '회원 유형을 확인해 주세요.' }, 422);

@@ -103,12 +103,15 @@ class CallRequest(Strict):
     policy: Policy
     is_mock: bool
     time_context: TimeContext | None = None
+    overseas_transfer_consent_required: bool = False
 
     def payload(self) -> dict:
         """Keep old receipt hashes stable when new optional metadata is absent."""
         data = self.model_dump(mode='json')
         if self.time_context is None:
             data.pop('time_context')
+        if not self.overseas_transfer_consent_required:
+            data.pop('overseas_transfer_consent_required')
         for question in data['questions']:
             if question['location'] is None:
                 question.pop('location')

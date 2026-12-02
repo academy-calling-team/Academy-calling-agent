@@ -84,6 +84,8 @@ erDiagram
         INTEGER failed_logins
         DATETIME locked_until
         DATETIME terms_agreed_at
+        VARCHAR20 overseas_transfer_consent_source
+        DATETIME overseas_transfer_agreed_at
     }
     w5_inquirers ||--o| w6_accounts : "user_id"
     w5_calls {

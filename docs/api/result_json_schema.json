@@ -499,6 +499,23 @@
       ],
       "default": null,
       "title": "End Reason"
+    },
+    "overseas_transfer_consent": {
+      "anyOf": [
+        {
+          "enum": [
+            "granted",
+            "refused",
+            "unconfirmed"
+          ],
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Overseas Transfer Consent",
+      "default": null
     }
   },
   "required": [

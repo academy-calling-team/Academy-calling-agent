@@ -1635,7 +1635,7 @@
         "properties": {
           "version": {
             "type": "integer",
-            "minimum": 0.0,
+            "minimum": 0,
             "title": "Version",
             "description": "조회 응답의 version. 기존 설정 기록이 없으면 0."
           },
@@ -1847,7 +1847,7 @@
           },
           "version": {
             "type": "integer",
-            "minimum": 1.0,
+            "minimum": 1,
             "title": "Version"
           }
         },
@@ -1954,7 +1954,7 @@
               {
                 "items": {
                   "type": "integer",
-                  "minimum": 0.0
+                  "minimum": 0
                 },
                 "type": "array",
                 "maxItems": 10
@@ -2035,7 +2035,7 @@
               {
                 "items": {
                   "type": "integer",
-                  "minimum": 0.0
+                  "minimum": 0
                 },
                 "type": "array",
                 "maxItems": 10
@@ -2105,8 +2105,8 @@
         "properties": {
           "day_of_week": {
             "type": "integer",
-            "maximum": 6.0,
-            "minimum": 0.0,
+            "maximum": 6,
+            "minimum": 0,
             "title": "Day Of Week"
           },
           "start_time": {
@@ -2170,7 +2170,7 @@
         "properties": {
           "base_revision": {
             "type": "integer",
-            "minimum": 0.0,
+            "minimum": 0,
             "title": "Base Revision"
           },
           "reviewer": {
@@ -2406,17 +2406,17 @@
         "properties": {
           "mean_ms": {
             "type": "integer",
-            "minimum": 0.0,
+            "minimum": 0,
             "title": "Mean Ms"
           },
           "p95_ms": {
             "type": "integer",
-            "minimum": 0.0,
+            "minimum": 0,
             "title": "P95 Ms"
           },
           "turns": {
             "type": "integer",
-            "minimum": 1.0,
+            "minimum": 1,
             "title": "Turns"
           }
         },
@@ -2474,6 +2474,10 @@
             "type": "boolean",
             "title": "Terms Agreed"
           },
+          "overseas_transfer_agreed": {
+            "type": "boolean",
+            "title": "Overseas Transfer Agreed"
+          },
           "account_type": {
             "type": "string",
             "enum": [
@@ -2489,7 +2493,8 @@
         "required": [
           "login_name",
           "password",
-          "terms_agreed"
+          "terms_agreed",
+          "overseas_transfer_agreed"
         ],
         "title": "RegistrationCredentials"
       },
@@ -2583,8 +2588,8 @@
           },
           "duration_sec": {
             "type": "integer",
-            "maximum": 86400.0,
-            "minimum": 0.0,
+            "maximum": 86400,
+            "minimum": 0,
             "title": "Duration Sec"
           },
           "transcript": {
@@ -2692,6 +2697,22 @@
               }
             ],
             "title": "End Reason"
+          },
+          "overseas_transfer_consent": {
+            "anyOf": [
+              {
+                "enum": [
+                  "granted",
+                  "refused",
+                  "unconfirmed"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Overseas Transfer Consent"
           }
         },
         "additionalProperties": false,
@@ -2771,7 +2792,7 @@
           },
           "at_ms": {
             "type": "integer",
-            "minimum": 0.0,
+            "minimum": 0,
             "title": "At Ms"
           },
           "text": {
@@ -2784,7 +2805,7 @@
             "anyOf": [
               {
                 "type": "integer",
-                "minimum": 0.0
+                "minimum": 0
               },
               {
                 "type": "null"
