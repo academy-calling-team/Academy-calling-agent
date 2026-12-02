@@ -38,11 +38,7 @@ def test_real_exact_dispatch_and_duplicate_result(real_env):
     try:
         assert e['s'].deliver(adapter,[cid])[0]['accepted']
         assert len(seen)==1 and not e['s'].deliver(adapter,[cid])
-        dispatch = payload(e,cid)
-        assert dispatch['overseas_transfer_consent_required'] is True
-        body=make_result(dispatch,negative=['shuttle'])
-        assert send(e,cid,body).status_code == 422
-        body['overseas_transfer_consent'] = 'granted'
+        body=make_result(payload(e,cid),negative=['shuttle'])
         assert send(e,cid,body).json()['applied']
         assert send(e,cid,body).json()['duplicate']
         assert get(e,iid)['status']=='completed' and get(e,iid)['academy']['max_attempts']==1
@@ -77,7 +73,6 @@ def test_real_failure_has_no_second_attempt(real_env,outcome):
 @pytest.mark.parametrize('known',[False,True])
 def test_real_callback_request_never_schedules_redial(real_env,known):
     e=real_env;iid=create(e);cid=e['s'].reserve()[0];body=make_result(payload(e,cid))
-    body['overseas_transfer_consent'] = 'granted'
     body['callback_requested']=True
     if known:body['callback_at']=(e['clock'][0]+timedelta(seconds=300)).isoformat()
     assert send(e,cid,body).json()['applied']

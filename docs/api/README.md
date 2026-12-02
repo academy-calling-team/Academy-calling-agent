@@ -136,5 +136,5 @@ inquiry_id는 문의, question_id는 개별 질문, call_id는 통화 시도, re
 ### 가입 동의와 운영 지표
 
 - `POST /auth/register`에는 `terms_agreed: true`와 `overseas_transfer_agreed: true`가 각각 필요합니다. 기존 계정의 `legacy_migrated` 상태에는 실제 동의 시각이 없습니다.
-- 새 실통화의 발신 요청에는 `overseas_transfer_consent_required`가 포함됩니다. 연결된 통화 결과의 `overseas_transfer_consent`는 `granted`, `refused`, `unconfirmed` 중 하나입니다. 거부 또는 미확인 통화에는 문의 답변과 대화록을 저장하지 않습니다.
+- 음성팀은 연결된 통화 결과에 선택 필드 `overseas_transfer_consent`를 보낼 수 있습니다. 값은 `granted`(명시 동의), `refused`(거부), `unconfirmed`(확인 불가)입니다. 동의 확인 흐름을 실행한 경우 그 결과를 제공하고, 거부 또는 미확인일 때는 문의 답변·대화록·녹음 주소 없이 보내야 합니다. 필드가 없는 기존 워커 결과도 처리합니다.
 - 관리자 `GET /ops/metrics`의 `calls.by_attempt`는 발신 회차별 종료 시도 수와 연결 수를 사용합니다. `questions.by_status.time_answered`는 수업 시간 답변을 집계합니다.

@@ -115,9 +115,6 @@ def test_ops_metrics_simulation_scenarios_and_corrections(portable):
     submit_inquiry(client, pid, parent_headers, 'real-academy-1', ['shuttle'])
     cid_d = client.post('/internal/mock/tick', headers=INTERNAL).json()['reserved'][0]
     res_d = make_result(dispatch_payload_for(engine, cid_d))
-    assert dispatch_payload_for(engine, cid_d)['overseas_transfer_consent_required'] is True
-    assert client.post(f'/internal/calls/{cid_d}/result', headers=INTERNAL, json=res_d).status_code == 422
-    res_d['overseas_transfer_consent'] = 'granted'
     res_d['duration_sec'] = 30
     res_d['consult_accepted'] = True
     assert client.post(f'/internal/calls/{cid_d}/result', headers=INTERNAL, json=res_d).status_code == 200

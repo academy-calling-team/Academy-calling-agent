@@ -7,7 +7,7 @@
 - `main`의 backend/voice/frontend/infra/배포 workflow 변경을 검사한 후 공동 API·큐·음성 목업 워커를 배포한다. PR은 검사만 한다. Actions에서 main으로 수동 재실행도 가능하다.
 - **프론트는 각 PC에서 실행한다. 이 workflow는 프론트 코드를 검사하지만 프론트 사이트를 AWS에 게시하지 않는다.** 프론트 변경을 받으려면 git pull과 로컬 서버 재시작이 필요하다.
 - 문서만 바뀌면 자동 배포하지 않는다. 테스트 실패 시 배포하지 않고 기존 서비스를 유지한다.
-- 신규 가입에는 `terms_agreed: true`와 `overseas_transfer_agreed: true`가 필요하다. 먼저 `docs/database/migrations/20261202_overseas_transfer_consent.sql`을 적용한다. 기존 계정은 `legacy_migrated`로 이관하고 실제 동의 시각은 빈 값으로 둔다. 최신 가입 화면과 API·음성 워커를 함께 배포한다.
+- 신규 가입에는 `terms_agreed: true`와 `overseas_transfer_agreed: true`가 필요하다. 먼저 `docs/database/migrations/20261202_overseas_transfer_consent.sql`을 적용한다. 기존 계정은 `legacy_migrated`로 이관하고 실제 동의 시각은 빈 값으로 둔다. 최신 가입 화면과 API를 같은 버전으로 사용한다.
 
 ## 구성과 권한
 
@@ -27,9 +27,9 @@
 
 1. Actions의 검사와 deploy job이 모두 성공했는지 확인한다.
 2. `/version`의 커밋과 main 커밋을 비교한다.
-3. `/docs`의 회원가입에 terms_agreed가 필수로 표시되는지 확인한다.
+3. `/docs`의 회원가입에서 `terms_agreed`와 `overseas_transfer_agreed`가 필수인지 확인한다.
 4. 신규 테스트 계정의 두 체크박스 동의·거부·누락, 기존 계정 로그인, 문의 1건의 목업 왕복, DB의 동의 출처와 시각 저장을 확인한다.
-5. 실통화 적용 전 서비스 에이전트의 첫인사를 갱신하고 제공업체의 동의 전 음성 처리·녹음 설정과 확정 고지를 확인한다. 역할극에서 명시 동의 시에만 문의를 진행하고 거부·미응답에서는 후속 판정과 전사 저장이 없는지 확인한다.
+5. 음성팀이 ClawOps 동의 안내와 동의 결과 전송을 연동하면, 역할극에서 동의·거부·미응답이 결과 API를 통해 저장되는지 확인한다.
 
 SSM 배포 출력에 release와 백업 위치가 남는다. 현재 배포 기록은 `/opt/team8-shared-api/current-release.json`이며 이전 컨테이너 한 세대를 유지한다. 자동 배포를 멈추려면 GitHub Actions에서 workflow를 비활성화한다. 기존 서비스는 계속 실행된다.
 

@@ -272,11 +272,6 @@
         }
       ],
       "default": null
-    },
-    "overseas_transfer_consent_required": {
-      "default": false,
-      "title": "Overseas Transfer Consent Required",
-      "type": "boolean"
     }
   },
   "required": [
