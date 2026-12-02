@@ -79,7 +79,8 @@ def test_legacy_payload_hash_and_null_source_replay(reserved):
     old_payload = ResultInput.model_validate(result).model_dump(mode='json',
         exclude={'answers': {'__all__': {'source_text', 'condition', 'reason_text', 'evidence_turns'}},
                  'transcript': {'__all__': {'turn_no'}}, 'consult': True,
-                 'callback_reason_text': True, 'callback_source_text': True, 'end_reason': True})
+                 'callback_reason_text': True, 'callback_source_text': True, 'end_reason': True,
+                 'overseas_transfer_consent': True})
     url = f'/internal/calls/{call_id}/result'
     assert client.post(url, headers=INTERNAL, json=result).status_code == 200
     with engine.connect() as c:
