@@ -192,6 +192,7 @@ test('registration requires explicit consent and login then loads owned inquirie
     assert.equal(await page.locator('[name=overseas_transfer_agreed]').count(), 0);
     assert.equal(submissions.length, 1);
     assert.equal(submissions[0].terms_agreed, true);
+    assert.equal(submissions[0].overseas_transfer_agreed, true);
     await page.locator('[name=login_name]').fill('fixture');
     await page.locator('[name=password]').fill('fixture-password-123');
     await page.getByRole('button', { name: '로그인 ↗' }).click();

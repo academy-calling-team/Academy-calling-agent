@@ -40,7 +40,7 @@ def account(client, name, account_type='academy'):
     name = name + '_' + uuid4().hex[:6]
     credentials = dict(login_name=name, password='Synthetic_Test_Pass123!')
     response = client.post('/auth/register', json={
-        **credentials, 'terms_agreed': True, 'account_type': account_type})
+        **credentials, 'terms_agreed': True,'overseas_transfer_agreed': True, 'account_type': account_type})
     assert response.status_code == 201, response.text
     token = client.post('/auth/login', json=credentials).json()['access_token']
     return {'Authorization': 'Bearer ' + token}
@@ -80,9 +80,9 @@ def test_ownership_and_privilege_boundaries(academy_env):
     assert client.put('/api/academies/demo-academy/settings', headers=owner,
                       json={'classes': [], 'call_hours': []}).status_code == 403
     assert client.post('/auth/register', json=dict(login_name='bad_' + uuid4().hex[:10], password='Synthetic_Test_Pass123!',
-                       terms_agreed=True, account_type='admin')).status_code == 422
+                       terms_agreed=True,overseas_transfer_agreed=True, account_type='admin')).status_code == 422
     credentials = dict(login_name='legacy_' + uuid4().hex[:10], password='Synthetic_Test_Pass123!')
-    assert client.post('/auth/register', json={**credentials, 'terms_agreed': True}).json()['account_type'] == 'parent'
+    assert client.post('/auth/register', json={**credentials, 'terms_agreed': True, 'overseas_transfer_agreed': True}).json()['account_type'] == 'parent'
 
 
 def test_allowlisted_real_academy_accepts_different_parents_and_covers_midnight(portable):

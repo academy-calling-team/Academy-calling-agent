@@ -143,7 +143,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
 export async function submitBackendAuth(
   action: 'register' | 'login',
-  payload: { login_name: string; password: string; terms_agreed?: boolean; account_type?: AccountType },
+  payload: { login_name: string; password: string; terms_agreed?: boolean; overseas_transfer_agreed?: boolean; account_type?: AccountType },
 ): Promise<void> {
   const response = await fetch('/api/auth/' + action, {
     method: 'POST',

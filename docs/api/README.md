@@ -132,3 +132,9 @@ inquiry_id는 문의, question_id는 개별 질문, call_id는 통화 시도, re
 늦은 보고의 과거 callback_at은 감사용으로 보존할 수 있지만 재통화 일정을 변경하지 않는다.
 완성된 result 한 건과 동일 ID·본문 재전송을 수신한다. 제공업체 분석 완료 판단·워커 재시작 송신 정책은 백엔드가 대신 실행하지 않는다.
 수강료·교재비는 질문 코드에 추가하지 않았다. 실제 운영 대기 시간은 실통화·분석 지연을 측정한 후 확정한다.
+
+### 가입 동의와 운영 지표
+
+- `POST /auth/register`에는 `terms_agreed: true`와 `overseas_transfer_agreed: true`가 각각 필요합니다. 기존 계정의 `legacy_migrated` 상태에는 실제 동의 시각이 없습니다.
+- 음성팀은 연결된 통화 결과에 선택 필드 `overseas_transfer_consent`를 보낼 수 있습니다. 값은 `granted`(명시 동의), `refused`(거부), `unconfirmed`(확인 불가)입니다. 동의 확인 흐름을 실행한 경우 그 결과를 제공하고, 거부 또는 미확인일 때는 문의 답변·대화록·녹음 주소 없이 보내야 합니다. 필드가 없는 기존 워커 결과도 처리합니다.
+- 관리자 `GET /ops/metrics`의 `calls.by_attempt`는 발신 회차별 종료 시도 수와 연결 수를 사용합니다. `questions.by_status.time_answered`는 수업 시간 답변을 집계합니다.

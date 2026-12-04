@@ -77,7 +77,7 @@ def test_ops_metrics_simulation_scenarios_and_corrections(portable):
     )
 
     # 시나리오 A (mock): 정상 연결 + 조건부 가능 + 상담 조건부 수락
-    submit_inquiry(client, pid, parent_headers, 'demo-academy', ['shuttle', 'vacancy'])
+    submit_inquiry(client, pid, parent_headers, 'demo-academy', ['shuttle', 'vacancy', 'class_time'])
     cid_a = client.post('/internal/mock/tick', headers=INTERNAL).json()['reserved'][0]
     res_a = make_result(dispatch_payload_for(engine, cid_a))
     res_a['duration_sec'] = 40
@@ -145,8 +145,13 @@ def test_ops_metrics_simulation_scenarios_and_corrections(portable):
     assert all_metrics['calls']['total_attempts'] == 4
     assert all_metrics['calls']['connected'] == 3
     assert all_metrics['calls']['connection_rate'] == 0.75
-    assert all_metrics['questions']['total_questions'] == 6
-    assert all_metrics['questions']['answered_count'] == 5  # 교정 반영으로 4 -> 5 증가
+    assert all_metrics['calls']['by_attempt'] == [
+        {'attempt_no': 1, 'total_attempts': 4, 'connected': 3, 'connection_rate': 0.75},
+    ]
+    assert all_metrics['questions']['total_questions'] == 7
+    assert all_metrics['questions']['answered_count'] == 6
+    assert all_metrics['questions']['by_status']['no'] == 1
+    assert all_metrics['questions']['by_status']['time_answered'] == 1
     assert all_metrics['consult']['accepted'] == 2
     assert all_metrics['consult']['conditional_accepted'] == 1
     assert all_metrics['timing']['avg_duration_sec'] == 30.0
@@ -156,3 +161,23 @@ def test_ops_metrics_simulation_scenarios_and_corrections(portable):
     assert real_metrics['inquiries']['total'] == 1
     assert real_metrics['calls']['connected'] == 1
     assert real_metrics['calls']['connection_rate'] == 1.0
+
+
+def test_ops_metrics_counts_terminated_retries_separately(portable):
+    engine, _, client = portable
+    admin_headers = make_admin_headers(engine, client)
+    parent, parent_headers = login(client)
+    inquiry_id = submit_inquiry(client, parent['inquirer_id'], parent_headers, 'demo-academy', ['shuttle'])
+    first = client.post('/internal/mock/tick', headers=INTERNAL).json()['reserved'][0]
+    with engine.begin() as c:
+        snapshot = dict(c.execute(select(calls).where(calls.c.id == first)).mappings().one())
+        c.execute(update(calls).where(calls.c.id == first).values(status='finished', outcome='no_answer'))
+        snapshot.update(id=str(uuid4()), inquiry_id=inquiry_id, attempt_no=2, status='finished', outcome='answered')
+        c.execute(calls.insert().values(**snapshot))
+        snapshot.update(id=str(uuid4()), attempt_no=3, status='ringing', outcome=None)
+        c.execute(calls.insert().values(**snapshot))
+    data = client.get('/ops/metrics?mode=mock', headers=admin_headers).json()['calls']
+    assert data['by_attempt'] == [
+        {'attempt_no': 1, 'total_attempts': 1, 'connected': 0, 'connection_rate': 0.0},
+        {'attempt_no': 2, 'total_attempts': 1, 'connected': 1, 'connection_rate': 1.0},
+    ]

@@ -25,19 +25,25 @@ function post(path, body, headers = {}) {
 const account = { login_name: 'fixture', password: 'fixture-password-123' };
 for (const consent of [undefined, false, 'true']) {
   test(`registration rejects consent ${String(consent)} before upstream`, async () => {
-    assert.equal((await post('auth/register', { ...account, terms_agreed: consent })).status, 422);
+    assert.equal((await post('auth/register', { ...account, terms_agreed: consent, overseas_transfer_agreed: true })).status, 422);
+    assert.equal(calls.length, 0);
+  });
+}
+for (const consent of [undefined, false, 'true']) {
+  test(`registration rejects overseas transfer consent ${String(consent)} before upstream`, async () => {
+    assert.equal((await post('auth/register', { ...account, terms_agreed: true, overseas_transfer_agreed: consent })).status, 422);
     assert.equal(calls.length, 0);
   });
 }
 test('registration forwards explicit boolean consent', async () => {
-  assert.equal((await post('auth/register', { ...account, terms_agreed: true })).status, 201);
-  assert.deepEqual(JSON.parse(calls[0].body), { ...account, terms_agreed: true });
+  assert.equal((await post('auth/register', { ...account, terms_agreed: true, overseas_transfer_agreed: true })).status, 201);
+  assert.deepEqual(JSON.parse(calls[0].body), { ...account, terms_agreed: true, overseas_transfer_agreed: true });
 });
 
 test('academy registration forwards only the account type, and rejects admin as a type', async () => {
-  assert.equal((await post('auth/register', { ...account, terms_agreed: true, account_type: 'academy' })).status, 201);
+  assert.equal((await post('auth/register', { ...account, terms_agreed: true, overseas_transfer_agreed: true, account_type: 'academy' })).status, 201);
   assert.equal(JSON.parse(calls[0].body).account_type, 'academy');
-  assert.equal((await post('auth/register', { ...account, terms_agreed: true, account_type: 'admin' })).status, 422);
+  assert.equal((await post('auth/register', { ...account, terms_agreed: true, overseas_transfer_agreed: true, account_type: 'admin' })).status, 422);
   assert.equal(calls.length, 1);
 });
 
@@ -63,7 +69,7 @@ test('login stores token in HttpOnly cookie without sending consent', async () =
   assert.equal((await r.text()).includes('fixture-token'), false);
 });
 test('cross-origin registration is rejected', async () => {
-  assert.equal((await post('auth/register', { ...account, terms_agreed: true }, { origin: 'https://outside.invalid' })).status, 403);
+  assert.equal((await post('auth/register', { ...account, terms_agreed: true, overseas_transfer_agreed: true }, { origin: 'https://outside.invalid' })).status, 403);
   assert.equal(calls.length, 0);
 });
 test('inquiry owner comes from authenticated session and key is forwarded', async () => {

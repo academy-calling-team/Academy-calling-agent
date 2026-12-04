@@ -27,7 +27,7 @@ def fingerprint(value):
 def result_payload(body):
     payload = body.model_dump(mode='json')
     # Additive fields must not change the hash of a result sent by a legacy worker.
-    for name in ('consult', 'callback_reason_text', 'callback_source_text', 'end_reason'):
+    for name in ('consult', 'callback_reason_text', 'callback_source_text', 'end_reason', 'overseas_transfer_consent'):
         if payload[name] is None:
             del payload[name]
     explanations = payload['answers'] + ([payload['consult']] if 'consult' in payload else [])
@@ -594,8 +594,10 @@ class Service:
             revision=previous['revision'] if previous else 0
             if body.base_revision!=revision: raise HTTPException(409,'Review revision conflict; reload before editing')
             current=previous['payload'] if previous else original['payload']
+            if current.get('overseas_transfer_consent') in ('refused', 'unconfirmed'):
+                raise HTTPException(422, 'A call without overseas transfer consent cannot be corrected')
             # An older reviewer may only send fields it knows. Preserve omitted additions.
-            for name in ('consult', 'callback_reason_text', 'callback_source_text', 'end_reason'):
+            for name in ('consult', 'callback_reason_text', 'callback_source_text', 'end_reason', 'overseas_transfer_consent'):
                 if name not in body.payload.model_fields_set and name in current:
                     payload[name] = deepcopy(current[name])
             if len(body.payload.transcript) == len(current['transcript']):

@@ -126,7 +126,7 @@ class Operations:
 
             # 2. 발신 연결률 및 미연결 사유 분포
             call_rows = c.execute(
-                select(calls.c.id, calls.c.status, calls.c.outcome)
+                select(calls.c.id, calls.c.attempt_no, calls.c.outcome)
                 .select_from(
                     calls.join(inquiries, inquiries.c.id == calls.c.inquiry_id).join(
                         academies, academies.c.id == inquiries.c.academy_id
@@ -138,11 +138,15 @@ class Operations:
             total_attempts = len(call_rows)
             connected_call_ids = []
             by_outcome = {}
+            by_attempt = {}
             for row in call_rows:
+                attempt = by_attempt.setdefault(row['attempt_no'], {'total_attempts': 0, 'connected': 0})
+                attempt['total_attempts'] += 1
                 key = row['outcome'] if row['outcome'] is not None else 'timeout'
                 by_outcome[key] = by_outcome.get(key, 0) + 1
                 if row['outcome'] == 'answered':
                     connected_call_ids.append(row['id'])
+                    attempt['connected'] += 1
 
             connected_count = len(connected_call_ids)
 
@@ -179,6 +183,7 @@ class Operations:
                 'yes_unconditional': 0,
                 'yes_conditional': 0,
                 'no': 0,
+                'time_answered': 0,
                 'direct_check': 0,
                 'unconfirmed': 0,
                 'not_asked': 0,
@@ -230,7 +235,9 @@ class Operations:
                                 by_status['yes_conditional'] += 1
                             else:
                                 by_status['yes_unconditional'] += 1
-                        else:
+                        elif code == 'class_time':
+                            by_status['time_answered'] += 1
+                        elif ans.get('yes_no') is False:
                             by_status['no'] += 1
                     else:
                         if ans.get('asked') is False or ans.get('reason') == 'not_asked':
@@ -261,6 +268,11 @@ class Operations:
                     'connected': connected_count,
                     'connection_rate': _rate(connected_count, total_attempts),
                     'by_outcome': by_outcome,
+                    'by_attempt': [
+                        {'attempt_no': number, **counts,
+                         'connection_rate': _rate(counts['connected'], counts['total_attempts'])}
+                        for number, counts in sorted(by_attempt.items())
+                    ],
                 },
                 'questions': {
                     'total_questions': q_total,

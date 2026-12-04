@@ -71,7 +71,7 @@ def test_trusted_admin_bootstrap_uses_current_registration_contract(managed, mon
     import manage_admin6
     e=managed
     login_name='bootstrap_'+uuid4().hex[:12]
-    monkeypatch.setattr('sys.argv',['manage_admin6.py',login_name,'--terms-agreed'])
+    monkeypatch.setattr('sys.argv',['manage_admin6.py',login_name,'--terms-agreed','--overseas-transfer-agreed'])
     monkeypatch.setattr(manage_admin6,'require_mock_mode',lambda:None)
     monkeypatch.setattr(manage_admin6,'local_engine',lambda:e['engine'])
     monkeypatch.setattr(manage_admin6.getpass,'getpass',lambda label:'Synthetic_Bootstrap123!')

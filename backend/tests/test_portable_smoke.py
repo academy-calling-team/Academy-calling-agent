@@ -37,6 +37,7 @@ def login(client):
         'login_name': 'demo_' + uuid4().hex[:12],
         'password': 'Synthetic_Test_Pass123!',
         'terms_agreed': True,
+        'overseas_transfer_agreed': True,
     }
     registered = client.post('/auth/register', json=credentials)
     assert registered.status_code == 201, registered.text
@@ -171,6 +172,7 @@ def test_password_validation_does_not_echo_password(portable):
         'login_name': 'demo',
         'password': 'short',
         'terms_agreed': True,
+        'overseas_transfer_agreed': True,
     })
     assert response.status_code == 422
     assert 'short' not in response.text
@@ -182,6 +184,7 @@ def test_registration_rejects_without_terms_consent(portable):
         'login_name': 'demo_no_consent',
         'password': 'Synthetic_Test_Pass123!',
         'terms_agreed': False,
+        'overseas_transfer_agreed': True,
     })
 
     assert response.status_code == 422, response.text
@@ -197,9 +200,18 @@ def test_registration_requires_terms_consent_field(portable):
 
     assert response.status_code == 422, response.text
 
+@pytest.mark.parametrize('consent', [None, False, 'true'])
+def test_registration_requires_explicit_overseas_transfer_consent(portable, consent):
+    _, _, client = portable
+    body = {'login_name': 'demo_overseas_consent', 'password': 'Synthetic_Test_Pass123!', 'terms_agreed': True}
+    if consent is not None:
+        body['overseas_transfer_agreed'] = consent
+    assert client.post('/auth/register', json=body).status_code == 422
+
+
 def test_schema_shape():
     assert len(metadata.tables) == 25
-    assert sum(len(t.columns) for t in metadata.tables.values()) == 154
+    assert sum(len(t.columns) for t in metadata.tables.values()) == 156
     assert sum(len(t.foreign_keys) for t in metadata.tables.values()) == 25
 
 
@@ -273,20 +285,25 @@ def test_registration_saves_terms_agreed_at(portable):
         'login_name': 'demo_terms_timestamp',
         'password': 'Synthetic_Test_Pass123!',
         'terms_agreed': True,
+        'overseas_transfer_agreed': True,
     })
 
     assert response.status_code == 201, response.text
 
+    account = metadata.tables['w6_accounts']
     with engine.connect() as connection:
         row = connection.execute(
-            select(metadata.tables['w6_accounts'].c.terms_agreed_at)
+            select(account.c.terms_agreed_at, account.c.overseas_transfer_agreed_at,
+                   account.c.overseas_transfer_consent_source)
             .where(
                 metadata.tables['w6_accounts'].c.login_name
                 == 'demo_terms_timestamp'
             )
-        ).scalar_one()
+        ).one()
 
-    assert row is not None
+    assert row.overseas_transfer_agreed_at == row.terms_agreed_at
+    assert row.overseas_transfer_agreed_at is not None
+    assert row.overseas_transfer_consent_source == 'explicit'
 def test_inquiry_question_locations_persist_and_dispatch(portable):
     engine, _, client = portable
     identity, headers = login(client)

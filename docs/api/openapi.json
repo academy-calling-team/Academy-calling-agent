@@ -2474,6 +2474,10 @@
             "type": "boolean",
             "title": "Terms Agreed"
           },
+          "overseas_transfer_agreed": {
+            "type": "boolean",
+            "title": "Overseas Transfer Agreed"
+          },
           "account_type": {
             "type": "string",
             "enum": [
@@ -2489,7 +2493,8 @@
         "required": [
           "login_name",
           "password",
-          "terms_agreed"
+          "terms_agreed",
+          "overseas_transfer_agreed"
         ],
         "title": "RegistrationCredentials"
       },
@@ -2692,6 +2697,22 @@
               }
             ],
             "title": "End Reason"
+          },
+          "overseas_transfer_consent": {
+            "anyOf": [
+              {
+                "enum": [
+                  "granted",
+                  "refused",
+                  "unconfirmed"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Overseas Transfer Consent"
           }
         },
         "additionalProperties": false,
