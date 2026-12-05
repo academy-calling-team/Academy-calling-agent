@@ -1,6 +1,6 @@
 import secrets
 from typing import Literal
-from fastapi import FastAPI, Header, Query, HTTPException, Depends
+from fastapi import FastAPI, Header, Query, HTTPException, Depends, Request, Response
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.exceptions import RequestValidationError
@@ -89,7 +89,9 @@ def create_app(engine,internal_key,service=None,worker=None,origins=None,with_au
         def tick(): return service.tick(worker)
     if with_auth:
         from auth6 import AuthStore
-        from contracts6 import Credentials,RegistrationCredentials,CallbackReview,FallbackReview
+        from contracts6 import (Credentials, RegistrationCredentials, CallbackReview, FallbackReview,
+                                LoginNameAvailabilityRequest, LoginNameAvailabilityResponse)
+        from signup_rate_limit import SignupAvailabilityLimiter
         from contracts import AcademySettingsInput, CorrectionInput
         from ops6 import Operations
         service.allow_legacy_tokens=False
@@ -151,6 +153,24 @@ def create_app(engine,internal_key,service=None,worker=None,origins=None,with_au
                                 '삭제 미리보기의 preview_token과 대상 ID를 입력합니다. 회원 계정은 유지합니다.')
         def delete_inquiry(inquiry_id:str,body:DeleteConfirmation,actor:str=Depends(administrator)):
             return management.delete('inquiry',inquiry_id,body,actor)
+        signup_checks = SignupAvailabilityLimiter()
+
+        @app.post('/auth/login-name-availability', response_model=LoginNameAvailabilityResponse,
+                  summary='가입 전 아이디 사용 가능 여부 조회',
+                  description='계정이나 세션을 생성하지 않습니다. 최종 중복 확인은 가입 요청에서 진행합니다.',
+                  responses={429: {
+                      'description': 'Too many availability checks',
+                      'headers': {'Retry-After': {'schema': {'type': 'integer'}, 'description': 'Seconds before retry'}},
+                  }})
+        def login_name_availability(body: LoginNameAvailabilityRequest, request: Request, response: Response):
+            # Use the ASGI peer; never parse caller-provided forwarding headers here.
+            retry = signup_checks.retry_after(request.client.host if request.client else 'unknown')
+            if retry is not None:
+                raise HTTPException(429, 'Too many availability checks',
+                                    headers={'Retry-After': str(retry), 'Cache-Control': 'no-store'})
+            response.headers['Cache-Control'] = 'no-store'
+            return LoginNameAvailabilityResponse(available=auth_store.login_name_available(body.login_name))
+
         @app.post('/auth/register',status_code=201)
         def register(body: RegistrationCredentials):
             return auth_store.register(body)
