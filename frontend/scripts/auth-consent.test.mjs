@@ -80,3 +80,19 @@ test('inquiry owner comes from authenticated session and key is forwarded', asyn
   assert.equal(JSON.parse(calls[1].body).inquirer_id, 'fixture-owner');
   assert.equal(calls[1].headers['Idempotency-Key'], 'fixture-key');
 });
+
+test('registration field validation covers format, password bounds and confirmation', async () => {
+  const { registrationErrors } = await import('../src/lib/auth-validation.ts');
+  assert.deepEqual(registrationErrors('valid_name', 'a'.repeat(12), 'a'.repeat(12)), {
+    login_name: '', password: '', confirm_password: '',
+  });
+  for (const name of ['', 'ab', 'Uppercase', 'bad-name', 'a'.repeat(33)]) {
+    assert.ok(registrationErrors(name, 'a'.repeat(12), 'a'.repeat(12)).login_name);
+  }
+  for (const password of ['', 'a'.repeat(11), 'a'.repeat(129)]) {
+    assert.ok(registrationErrors('valid_name', password, password).password);
+  }
+  assert.equal(registrationErrors('valid_name', '😀'.repeat(12), '😀'.repeat(12)).password, '');
+  assert.ok(registrationErrors('valid_name', 'a'.repeat(12), '').confirm_password);
+  assert.ok(registrationErrors('valid_name', 'a'.repeat(12), 'b'.repeat(12)).confirm_password);
+});

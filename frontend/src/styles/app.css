@@ -257,3 +257,11 @@ fieldset{border:0;padding:0;margin:0;min-width:0}.refresh-row{display:flex;justi
 .evidence-dialogue li + li { margin-top: 12px; }
 .evidence-speaker { display: block; margin-bottom: 4px; font-size: 11px; font-weight: 700; color: #536482; }
 .evidence-dialogue { min-width: 0; overflow-wrap: anywhere; }
+
+.auth-panel .auth-field-error { color: #b42318; font-size: 12px; margin: 6px 0 0; }
+.auth-field-error:empty { display: none; }
+.auth-panel input[aria-invalid="true"] { border-color: #b42318; }
+.academy-page .required-mark { color: #b42318; }
+.academy-page .academy-always-open { display: flex; align-items: center; gap: 8px; margin: 12px 0 16px; }
+.academy-page .academy-always-open input[type="checkbox"] { width: 18px; height: 18px; flex: 0 0 18px; padding: 0; margin: 0; accent-color: var(--blue); }
+.academy-always-open span { min-width: 0; line-height: 1.6; }

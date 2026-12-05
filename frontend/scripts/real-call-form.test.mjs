@@ -179,7 +179,7 @@ test('registration requires explicit consent and login then loads owned inquirie
     await page.locator('[name=terms_agreed]').check();
     const overseasConsent = page.getByRole('checkbox', { name: '개인정보 국외 이전에 동의합니다. (필수)', exact: true });
     assert.equal(await overseasConsent.isChecked(), false);
-    assert.equal(await overseasConsent.getAttribute('aria-describedby'), 'overseas-transfer-description');
+    assert.equal(await overseasConsent.getAttribute('aria-describedby'), 'overseas-transfer-description overseas-error');
     await page.getByRole('button', { name: '회원가입 ↗' }).click();
     assert.equal(await overseasConsent.evaluate((input) => input.validity.valueMissing), true);
     assert.equal(submissions.length, 0);
@@ -288,12 +288,12 @@ test('academy preview registers, saves, reloads, validates overlap and isolates 
 test('academy reference layout removes simulation and keeps structured preview on desktop and mobile', async () => {
   const page = await browser.newPage({ viewport: { width: 1440, height: 1000 } });
   try {
-    await page.goto(base + '/academy/manage?preview=mock');
-    await page.evaluate(() => {
+    await page.addInitScript(() => {
       localStorage.setItem('hakwon:academy-preview:v1:session', JSON.stringify({ userId: 'layout-fixture', displayName: '학원 미리보기', registered: true, accountType: 'academy' }));
       localStorage.setItem('hakwon:academy-preview:v1:profile:layout-fixture', JSON.stringify({ name: '침산 배움학원', phone: '053-000-0000', region: '대구 북구 침산동', address: '', classes: [{ subject_code: 'MATH', grade_code: 'M1', level_code: null }, { subject_code: 'ENG', grade_code: 'H1', level_code: 'HIGH' }], windows: [{ days: [0, 1, 2, 3, 4], start: '14:00', end: '18:00' }, { days: [5], start: '10:00', end: '13:00' }] }));
     });
-    await page.reload();
+    await page.goto(base + '/academy/manage?preview=mock');
+    await page.getByRole('heading', { name: '우리 학원 정보 관리', exact: true }).waitFor();
     assert.equal(await page.locator('details.academy-card').count(), 0);
     assert.equal(await page.getByLabel('과목 일치 점수').count(), 0);
     assert.equal(await page.locator('.academy-simulation').count(), 0);
@@ -616,5 +616,54 @@ test('new inquiry normalizes legacy transport names from the server', async () =
   try {
     await page.getByRole('checkbox', { name: '등원 차량', exact: true }).waitFor();
     await page.getByRole('checkbox', { name: '하원 차량', exact: true }).waitFor();
+  } finally { await page.close(); }
+});
+
+test('registration validates on blur and updates errors as fields are corrected', async () => {
+  const { page } = await fixture('/register', { loggedIn: false });
+  try {
+    const name = page.locator('[name=login_name]');
+    await name.fill('A!');
+    await name.blur();
+    await page.locator('#login-name-error').filter({ hasText: '3~32자' }).waitFor();
+    assert.equal(await name.getAttribute('aria-invalid'), 'true');
+    await name.fill('available_name');
+    await name.blur();
+    assert.equal(await name.getAttribute('aria-invalid'), 'false');
+    const password = page.locator('[name=password]');
+    await password.fill('short');
+    await password.blur();
+    await page.locator('#password-error').filter({ hasText: '12~128자' }).waitFor();
+    await page.screenshot({ path: '/tmp/signup-validation.png', fullPage: true });
+    await password.fill('fixture-password-123');
+    assert.equal(await page.locator('#password-error').textContent(), '');
+    const confirm = page.locator('[name=confirm_password]');
+    await confirm.fill('different-password');
+    await confirm.blur();
+    await page.locator('#confirm-password-error').filter({ hasText: '일치하지' }).waitFor();
+    await confirm.fill('fixture-password-123');
+    assert.equal(await page.locator('#confirm-password-error').textContent(), '');
+    await password.fill('changed-password-123');
+    await page.locator('#confirm-password-error').filter({ hasText: '일치하지' }).waitFor();
+  } finally { await page.close(); }
+});
+
+test('academy required marks are red and always-open checkbox stays compact', async () => {
+  const { page } = await fixture('/academy/register', { accountType: 'academy' });
+  try {
+    const checkbox = page.getByRole('checkbox', { name: '매일 24시간 응대 (한국 시간)', exact: true });
+    await checkbox.waitFor();
+    assert.equal(await page.locator('.required-mark').count(), 3);
+    assert.equal(await page.locator('.required-mark').first().evaluate(el => getComputedStyle(el).color), 'rgb(180, 35, 24)');
+    for (const width of [1440, 390]) {
+      await page.setViewportSize({ width, height: 900 });
+      const box = await checkbox.boundingBox();
+      assert.equal(box.width, 18);
+      assert.equal(box.height, 18);
+      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+      await page.screenshot({ path: `/tmp/academy-required-${width}.png`, fullPage: true });
+    }
+    await checkbox.check();
+    assert.equal(await checkbox.isChecked(), true);
   } finally { await page.close(); }
 });
