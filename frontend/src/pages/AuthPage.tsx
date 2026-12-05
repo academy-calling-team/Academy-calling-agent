@@ -1,6 +1,7 @@
 import { readAcademy, registerPreview, loginPreview } from '../lib/mock-academy';
 import type { AccountType } from '../lib/academy-model';
-import { useState } from 'react';
+import { registrationErrors } from '../lib/auth-validation';
+import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { submitBackendAuth, useAuth } from '../hooks/useAuth';
 import { useToast } from '../hooks/useToast';
@@ -20,6 +21,14 @@ export default function AuthPage({ mode }: { mode: 'login' | 'register' }) {
   const [formError, setFormError] = useState('');
   const [submitting, setSubmitting] = useState(false);
 
+  const [touched, setTouched] = useState<Record<string, boolean>>({});
+  useEffect(() => { setTouched({}); }, [mode]);
+  const errors = registrationErrors(loginName, password, confirm);
+  function touch(field: string) { setTouched((previous) => ({ ...previous, [field]: true })); }
+  function fieldError(field: keyof typeof errors) {
+    if (!register || !touched[field]) return '';
+    return errors[field];
+  }
   if (!ready) {
     return <div className="empty">계정 정보를 확인하고 있어요.</div>;
   }
@@ -55,9 +64,10 @@ export default function AuthPage({ mode }: { mode: 'login' | 'register' }) {
   async function onSubmit(event: React.FormEvent) {
     event.preventDefault();
     setFormError('');
-    if (register && password !== confirm) {
-      setFormError('비밀번호가 일치하지 않습니다.');
-      return;
+    if (submitting) return;
+    if (register) {
+      setTouched({ login_name: true, password: true, confirm_password: true, terms: true, overseas: true });
+      if (Object.values(errors).some(Boolean)) return;
     }
     if (register && !terms) {
       setFormError('이용약관에 동의해 주세요.');
@@ -140,11 +150,15 @@ export default function AuthPage({ mode }: { mode: 'login' | 'register' }) {
               spellCheck={false}
               autoComplete="username"
               value={loginName}
+              onBlur={() => touch('login_name')}
+              aria-invalid={Boolean(fieldError('login_name'))}
+              aria-describedby="login-name-help login-name-error"
               onChange={(e) => setLoginName(e.target.value)}
               placeholder="영문 소문자로 시작하는 아이디"
             />
           </label>
-          <p className="summary-note">3~32자 · 영문 소문자, 숫자, 밑줄(_) 사용</p>
+          <p id="login-name-help" className="summary-note">3~32자 · 영문 소문자, 숫자, 밑줄(_) 사용</p>
+          <p id="login-name-error" className="auth-field-error" aria-live="polite">{fieldError('login_name')}</p>
           <label className="field">
             비밀번호
             <div className="password-input">
@@ -158,6 +172,9 @@ export default function AuthPage({ mode }: { mode: 'login' | 'register' }) {
                 placeholder="12~128자 비밀번호"
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
+                onBlur={() => touch('password')}
+                aria-invalid={Boolean(fieldError('password'))}
+                aria-describedby="password-error"
               />
               <button
                 type="button"
@@ -169,6 +186,7 @@ export default function AuthPage({ mode }: { mode: 'login' | 'register' }) {
               </button>
             </div>
           </label>
+          <p id="password-error" className="auth-field-error" aria-live="polite">{fieldError('password')}</p>
           {register ? (
             <>
               <label className="field">
@@ -183,24 +201,32 @@ export default function AuthPage({ mode }: { mode: 'login' | 'register' }) {
                   placeholder="비밀번호를 다시 입력하세요"
                   value={confirm}
                   onChange={(e) => setConfirm(e.target.value)}
+                  onBlur={() => touch('confirm_password')}
+                  aria-invalid={Boolean(fieldError('confirm_password'))}
+                  aria-describedby="confirm-password-error"
                 />
               </label>
+              <p id="confirm-password-error" className="auth-field-error" aria-live="polite">{fieldError('confirm_password')}</p>
               <label className="auth-terms">
-                <input type="checkbox" name="terms_agreed" required checked={terms} onChange={(e) => setTerms(e.target.checked)} />
+                <input type="checkbox" name="terms_agreed" onBlur={() => touch('terms')} aria-invalid={Boolean(touched.terms && !terms)} aria-describedby="terms-error" required checked={terms} onChange={(e) => setTerms(e.target.checked)} />
                 이용약관에 동의합니다. (필수)
               </label>
+              <p id="terms-error" className="auth-field-error" aria-live="polite">{touched.terms && !terms ? '이용약관에 동의해 주세요.' : ''}</p>
               <label className="auth-terms">
                 <input
                   type="checkbox"
                   name="overseas_transfer_agreed"
+                  onBlur={() => touch('overseas')}
+                  aria-invalid={Boolean(touched.overseas && !overseasTransfer)}
                   required
                   checked={overseasTransfer}
                   disabled={submitting}
-                  aria-describedby="overseas-transfer-description"
+                  aria-describedby="overseas-transfer-description overseas-error"
                   onChange={(e) => setOverseasTransfer(e.target.checked)}
                 />
                 개인정보 국외 이전에 동의합니다. (필수)
               </label>
+              <p id="overseas-error" className="auth-field-error" aria-live="polite">{touched.overseas && !overseasTransfer ? '개인정보 국외 이전에 동의해 주세요.' : ''}</p>
               <p id="overseas-transfer-description" className="summary-note">
                 AI 전화 상담 및 상담 결과 제공을 위해 상담에 포함된 개인정보가 국외의 AI·음성 처리 서비스로 전송·처리될 수 있습니다.
                 동의를 거부할 수 있으나, 동의하지 않으면 회원가입을 진행할 수 없습니다.

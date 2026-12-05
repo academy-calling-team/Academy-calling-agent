@@ -114,9 +114,9 @@ function AcademyEditor({ userId }: { userId: string }) {
       <form className="academy-layout" onSubmit={(event) => { event.preventDefault(); void save(); }}>
         <fieldset className="academy-editor-fields" disabled={saving}>
           <section className="academy-card"><div className="academy-section-head"><div><div className="academy-title"><span>01</span><h2>학원 기본 정보</h2></div><p className="academy-note">문의가 전달될 학원의 정보입니다.</p></div></div><div className="academy-fields">
-            <label className="field">학원명 *<input placeholder="학원명을 입력하세요" required maxLength={80} value={profile.name} onChange={(e) => update({ name: e.target.value })} /></label>
-            <label className="field">문의받을 전화번호 *<input type="tel" required maxLength={25} placeholder="010-0000-0000 또는 01000000000" value={profile.phone} onChange={(e) => update({ phone: e.target.value })} /></label>
-            <label className="field">지역 *<select aria-label="지역 *" required value={profile.region} onChange={(e) => update({ region: e.target.value })}><option value="">지역 선택</option>{options.regions.map((r) => <option key={r}>{r}</option>)}</select></label>
+            <label className="field"><span>학원명 <span className="required-mark">*</span></span><input placeholder="학원명을 입력하세요" required maxLength={80} value={profile.name} onChange={(e) => update({ name: e.target.value })} /></label>
+            <label className="field"><span>문의받을 전화번호 <span className="required-mark">*</span></span><input type="tel" required maxLength={25} placeholder="010-0000-0000 또는 01000000000" value={profile.phone} onChange={(e) => update({ phone: e.target.value })} /></label>
+            <label className="field"><span>지역 <span className="required-mark">*</span></span><select aria-label="지역 *" required value={profile.region} onChange={(e) => update({ region: e.target.value })}><option value="">지역 선택</option>{options.regions.map((r) => <option key={r}>{r}</option>)}</select></label>
             <label className="field">상세 주소<input maxLength={160} value={profile.address} onChange={(e) => update({ address: e.target.value })} /></label>
           </div></section>
           <section className="academy-card"><div className="academy-section-head"><div><div className="academy-title"><span>02</span><h2>우선 받고 싶은 문의</h2></div><p className="academy-note">우선 받고 싶은 과목·현재 학년·수준을 선택해주세요. 수준은 선택하지 않아도 됩니다.</p></div><button className="button compact" type="button" disabled={profile.classes.length >= 50} onClick={() => update({ classes: [...profile.classes, { subject_code: 'MATH', grade_code: 'E1', level_code: null }] })}>＋ 선호 대상 추가</button></div>
@@ -130,7 +130,7 @@ function AcademyEditor({ userId }: { userId: string }) {
             <p className="academy-legend"><strong>설정하지 않아도 문의는 접수됩니다.</strong><br />선호 조건은 같은 학원의 문의 전달 순서에 참고하며, 실제 반 배정이나 등록 가능 여부를 확정하지 않습니다.</p>
           </section>
           <section className="academy-card"><div className="academy-section-head"><div><div className="academy-title"><span>03</span><h2>전화 응대 가능 시간</h2></div><p className="academy-note">수업시간과 별개로, 실제로 문의 전화를 받을 수 있는 시간을 선택해주세요.</p></div><button className="button compact" type="button" disabled={profile.always_open || profile.windows.length >= 50} onClick={() => update({ windows: [...profile.windows, { days: [], start: '14:00', end: '18:00' }] })}>＋ 시간 추가</button></div>
-            <label className="consent">
+            <label className="consent academy-always-open">
               <input type="checkbox" checked={Boolean(profile.always_open)} onChange={(e) => update({
                 always_open: e.target.checked,
                 windows: profile.windows.length ? profile.windows : emptyProfile().windows,
