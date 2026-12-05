@@ -15,6 +15,7 @@
 | API | 역할 | 인증 |
 |---|---|---|
 | POST /auth/register, /auth/login | 개발 계정 생성·로그인 | 없음 |
+| POST /auth/login-name-availability | 가입 전 아이디 사용 가능 여부 조회 | 없음 |
 | GET /auth/me, POST /auth/logout | 본인 정보·세션 폐기 | Bearer |
 | GET /api/options, /api/academies | 입력 선택값·학원 목록 | 없음 |
 | POST /api/inquiries | 문의 접수 | Bearer + Idempotency-Key |
@@ -138,3 +139,10 @@ inquiry_id는 문의, question_id는 개별 질문, call_id는 통화 시도, re
 - `POST /auth/register`에는 `terms_agreed: true`와 `overseas_transfer_agreed: true`가 각각 필요합니다. 기존 계정의 `legacy_migrated` 상태에는 실제 동의 시각이 없습니다.
 - 음성팀은 연결된 통화 결과에 선택 필드 `overseas_transfer_consent`를 보낼 수 있습니다. 값은 `granted`(명시 동의), `refused`(거부), `unconfirmed`(확인 불가)입니다. 동의 확인 흐름을 실행한 경우 그 결과를 제공하고, 거부 또는 미확인일 때는 문의 답변·대화록·녹음 주소 없이 보내야 합니다. 필드가 없는 기존 워커 결과도 처리합니다.
 - 관리자 `GET /ops/metrics`의 `calls.by_attempt`는 발신 회차별 종료 시도 수와 연결 수를 사용합니다. `questions.by_status.time_answered`는 수업 시간 답변을 집계합니다.
+
+### 가입 전 아이디 사용 가능 여부
+
+- `POST /auth/login-name-availability`에 JSON `{"login_name":"demo_parent"}`만 전송한다. 비밀번호나 토큰은 보내지 않는다. 아이디 형식은 가입과 같으며 잘못된 입력은 `422`다.
+- `200 {"available":true}`는 현재 미사용, `200 {"available":false}`는 이미 등록됨을 뜻한다. 잠긴 계정의 이름도 재사용할 수 없다. 계정 또는 세션을 만들거나 예약하지 않는다. 실제 가입 충돌은 기존 `409`를 처리한다.
+- 유효한 입력에서만 호출하고, 프론트는 입력이 바뀌면 이전 응답을 무시한다. 조회가 실패해도 가입 버튼을 막지 말고 가입 API에서 최종 확인한다. 공동 서버는 기존 API 기본 주소의 `/shared` 경로를 따르며 프론트 중계/UI 연결은 별도다.
+- 반복 조회는 프로세스별 60초 동안 ASGI에서 확인되는 요청 출처당 30회, 전체 120회로 제한한다. 신뢰되지 않은 전달 헤더를 애플리케이션에서 해석하지 않으므로 같은 프록시 뒤에서는 한도를 공유할 수 있다. 제한 응답 `429`에서 `Retry-After`(초)를 따른다. 이는 대량 조회를 줄이기 위한 기본 보호이며, 다중 인스턴스 환경의 공통 한도는 별도 프록시/공유 저장소에서 관리해야 한다.

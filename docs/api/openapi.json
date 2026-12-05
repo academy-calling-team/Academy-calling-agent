@@ -979,6 +979,56 @@
         }
       }
     },
+    "/auth/login-name-availability": {
+      "post": {
+        "summary": "가입 전 아이디 사용 가능 여부 조회",
+        "description": "계정이나 세션을 생성하지 않습니다. 최종 중복 확인은 가입 요청에서 진행합니다.",
+        "operationId": "login_name_availability_auth_login_name_availability_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LoginNameAvailabilityRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LoginNameAvailabilityResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many availability checks",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds before retry",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/auth/register": {
       "post": {
         "summary": "Register",
@@ -2428,6 +2478,37 @@
           "turns"
         ],
         "title": "Latency"
+      },
+      "LoginNameAvailabilityRequest": {
+        "properties": {
+          "login_name": {
+            "type": "string",
+            "maxLength": 32,
+            "minLength": 3,
+            "pattern": "^[a-z][a-z0-9_]+$",
+            "title": "Login Name"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "login_name"
+        ],
+        "title": "LoginNameAvailabilityRequest"
+      },
+      "LoginNameAvailabilityResponse": {
+        "properties": {
+          "available": {
+            "type": "boolean",
+            "title": "Available"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "available"
+        ],
+        "title": "LoginNameAvailabilityResponse"
       },
       "QuestionLocation": {
         "properties": {

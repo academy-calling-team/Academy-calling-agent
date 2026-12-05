@@ -13,6 +13,11 @@ class AuthStore:
     def __init__(self,service,session_seconds=3600):
         if not 1<=session_seconds<=86400:raise ValueError('Invalid session lifetime')
         self.service=service;self.session_seconds=session_seconds
+    def login_name_available(self, login_name: str) -> bool:
+        statement = select(accounts.c.login_name).where(accounts.c.login_name == login_name)
+        with self.service.engine.connect() as c:
+            return c.execute(statement).first() is None
+
     def register(self,body):
         if not body.terms_agreed:
             raise HTTPException(422, 'Terms consent required')

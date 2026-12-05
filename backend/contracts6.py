@@ -1,10 +1,21 @@
 from datetime import datetime
-from typing import Literal
+from typing import Annotated, Literal
 from pydantic import Field,SecretStr,field_validator,model_validator,StrictBool
 from contracts import StrictModel,EventInput
 
+LoginName = Annotated[str, Field(min_length=3, max_length=32, pattern=r'^[a-z][a-z0-9_]+$')]
+
+
+class LoginNameAvailabilityRequest(StrictModel):
+    login_name: LoginName
+
+
+class LoginNameAvailabilityResponse(StrictModel):
+    available: bool
+
+
 class Credentials(StrictModel):
-    login_name:str=Field(min_length=3,max_length=32,pattern=r'^[a-z][a-z0-9_]+$')
+    login_name: LoginName
     password:SecretStr
     @field_validator('password')
     @classmethod
