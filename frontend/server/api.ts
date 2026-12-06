@@ -65,7 +65,7 @@ export function writable(request: Request): boolean {
 }
 
 async function backendRequest(
-  path: '/auth/register' | '/auth/login' | '/auth/logout' | '/auth/me',
+  path: '/auth/register' | '/auth/login' | '/auth/logout' | '/auth/me' | '/auth/login-name-availability',
   body?: unknown,
   token?: string,
 ): Promise<Response> {
@@ -183,6 +183,29 @@ export async function handleApi(request: Request): Promise<Response | null> {
   const path = url.pathname;
 
   if (!path.startsWith('/api/')) return null;
+
+  if (path === '/api/auth/login-name-availability') {
+    if (request.method !== 'POST') return json({ message: '잘못된 요청입니다.' }, 405);
+    if (!writable(request)) return json({ message: '요청을 확인해 주세요.' }, 403);
+    let input: Record<string, unknown>;
+    try { input = await request.json(); }
+    catch { return json({ message: '아이디 형식을 확인해 주세요.' }, 422); }
+    if (!input || typeof input.login_name !== 'string' || !/^[a-z][a-z0-9_]{2,31}$/.test(input.login_name)) {
+      return json({ message: '아이디 형식을 확인해 주세요.' }, 422);
+    }
+    try {
+      const upstream = await backendRequest('/auth/login-name-availability', { login_name: input.login_name });
+      if (!upstream.ok) {
+        const response = json({ message: '아이디 사용 가능 여부를 확인하지 못했습니다.' }, upstream.status === 429 ? 429 : 503);
+        const retry = upstream.headers.get('Retry-After');
+        if (upstream.status === 429 && retry) response.headers.set('Retry-After', retry);
+        return response;
+      }
+      const data = await upstream.json() as { available?: boolean };
+      if (typeof data.available !== 'boolean') throw new Error('Invalid availability response');
+      return json({ available: data.available });
+    } catch { return json({ message: '아이디 사용 가능 여부를 확인하지 못했습니다.' }, 503); }
+  }
 
   // /api/auth/:action
   const authMatch = path.match(/^\/api\/auth\/(register|login|logout)$/);

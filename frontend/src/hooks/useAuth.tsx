@@ -151,7 +151,7 @@ export async function submitBackendAuth(
     body: JSON.stringify(payload),
   });
   const data = (await response.json()) as { message?: string };
-  if (!response.ok) throw new Error(data.message || '요청을 처리할 수 없어요.');
+  if (!response.ok) throw Object.assign(new Error(data.message || '요청을 처리할 수 없어요.'), { status: response.status });
 }
 
 export type { MockFault };
