@@ -10,6 +10,9 @@ export function setPreviewUser(user: PreviewUser | null) {
   if (user) localStorage.setItem(prefix + 'session', JSON.stringify(user));
   else localStorage.removeItem(prefix + 'session');
 }
+export function previewLoginNameAvailable(name: string) {
+  return !localStorage.getItem(prefix + 'account:' + name);
+}
 export function registerPreview(name: string, accountType: AccountType) {
   if (localStorage.getItem(prefix + 'account:' + name)) throw new Error('이미 사용 중인 아이디입니다.');
   localStorage.setItem(prefix + 'account:' + name, JSON.stringify({ userId: name, displayName: name, registered: true, accountType }));

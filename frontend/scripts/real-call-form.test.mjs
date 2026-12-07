@@ -41,7 +41,8 @@ async function fixture(path, { canSubmit = true, loggedIn = true, detail, accoun
       }
       await route.fulfill({ status: academy ? (req.method() === 'POST' ? 201 : 200) : 404, json: academy || {} });
       return;
-    } else if (p === '/api/options') data = { grade: ['M2'], subject: ['MATH'], level: ['MID'], regions: [student.region], question_codes: questionCodes };
+    } else if (p === '/api/auth/login-name-availability') data = { available: true };
+    else if (p === '/api/options') data = { grade: ['M2'], subject: ['MATH'], level: ['MID'], regions: [student.region], question_codes: questionCodes };
     else if (p === '/api/academies') data = [{ academy_id: 'fixture-academy', name: '시험 학원', region: student.region, is_mock: false, is_test: false, can_submit: canSubmit }];
     else if (p === '/api/inquiries' && req.method() === 'POST') { submissions.push(req.postDataJSON()); data = { inquiry_id: 'fixture-inquiry', status: 'queued' }; }
     else if (p === '/api/inquiries') data = [{ inquiry_id: 'fixture-inquiry', status: detail?.status || 'completed', created_at: '2026-10-28T00:00:00Z' }];
@@ -665,5 +666,87 @@ test('academy required marks are red and always-open checkbox stays compact', as
     }
     await checkbox.check();
     assert.equal(await checkbox.isChecked(), true);
+  } finally { await page.close(); }
+});
+
+test('signup checks valid names on blur and shows taken names without submitting registration', async () => {
+  const { page, submissions } = await fixture('/register', { loggedIn: false });
+  const checks = [];
+  try {
+    await page.route('**/api/auth/login-name-availability', async route => {
+      checks.push(route.request().postDataJSON());
+      assert.equal(route.request().method(), 'POST');
+      await route.fulfill({ json: { available: checks.at(-1).login_name !== 'taken_name' } });
+    });
+    const name = page.locator('[name=login_name]');
+    await name.fill('A!');
+    await name.blur();
+    assert.equal(checks.length, 0);
+    await name.fill('taken_name');
+    await name.blur();
+    await page.getByText('이미 사용 중인 아이디입니다', { exact: true }).waitFor();
+    assert.equal(await name.getAttribute('aria-invalid'), 'true');
+    await page.locator('[name=password]').fill('fixture-password-123');
+    await page.locator('[name=confirm_password]').fill('fixture-password-123');
+    await page.locator('[name=terms_agreed]').check();
+    await page.locator('[name=overseas_transfer_agreed]').check();
+    await page.getByRole('button', { name: '회원가입 ↗' }).click();
+    assert.equal(submissions.length, 0);
+    await name.fill('available_name');
+    await name.blur();
+    await page.getByText('사용 가능한 아이디입니다.', { exact: true }).waitFor();
+    assert.equal(await page.locator('#login-name-error').textContent(), '');
+    assert.deepEqual(checks, [{ login_name: 'taken_name' }, { login_name: 'available_name' }]);
+    await name.focus();
+    await name.blur();
+    assert.equal(checks.length, 2);
+  } finally { await page.close(); }
+});
+
+test('signup availability ignores an older response and reports lookup failure separately', async () => {
+  const { page } = await fixture('/register', { loggedIn: false });
+  let release;
+  const pending = new Promise(resolve => { release = resolve; });
+  try {
+    await page.route('**/api/auth/login-name-availability', async route => {
+      const name = route.request().postDataJSON().login_name;
+      if (name === 'old_name') await pending;
+      await route.fulfill(name === 'failed_name' ? { status: 503, json: {} }
+        : { json: { available: name === 'new_name' } }).catch(() => {});
+    });
+    const name = page.locator('[name=login_name]');
+    await name.fill('old_name');
+    const oldRequest = page.waitForRequest('**/api/auth/login-name-availability');
+    await name.blur();
+    await oldRequest;
+    await name.fill('new_name');
+    await name.blur();
+    await page.getByText('사용 가능한 아이디입니다.', { exact: true }).waitFor();
+    release();
+    await name.fill('failed_name');
+    await name.blur();
+    await page.locator('#login-name-status').filter({ hasText: '확인하지 못했습니다' }).waitFor();
+    assert.equal(await page.locator('#login-name-error').textContent(), '');
+    assert.equal(await name.getAttribute('aria-invalid'), 'false');
+  } finally { release(); await page.close(); }
+});
+
+test('signup still shows a username conflict returned by final registration', async () => {
+  const { page } = await fixture('/register', { loggedIn: false });
+  try {
+    await page.route('**/api/auth/register', route => route.fulfill({ status: 409, json: { message: '이미 사용 중인 아이디입니다.' } }));
+    const name = page.locator('[name=login_name]');
+    await name.fill('raced_name');
+    await name.blur();
+    await page.getByText('사용 가능한 아이디입니다.', { exact: true }).waitFor();
+    await page.locator('[name=password]').fill('fixture-password-123');
+    await page.locator('[name=confirm_password]').fill('fixture-password-123');
+    await page.locator('[name=terms_agreed]').check();
+    await page.locator('[name=overseas_transfer_agreed]').check();
+    await page.getByRole('button', { name: '회원가입 ↗' }).click();
+    await page.locator('#login-name-error').filter({ hasText: '이미 사용 중인 아이디입니다' }).waitFor();
+    assert.equal(await name.getAttribute('aria-invalid'), 'true');
+    await name.fill('another_name');
+    assert.equal(await page.locator('#auth-form-error').textContent(), '');
   } finally { await page.close(); }
 });

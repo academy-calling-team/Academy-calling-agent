@@ -96,3 +96,38 @@ test('registration field validation covers format, password bounds and confirmat
   assert.ok(registrationErrors('valid_name', 'a'.repeat(12), '').confirm_password);
   assert.ok(registrationErrors('valid_name', 'a'.repeat(12), 'b'.repeat(12)).confirm_password);
 });
+
+test('availability uses POST and forwards only login_name without session credentials', async () => {
+  globalThis.fetch = async (url, init) => {
+    calls.push({ url, ...init });
+    return Response.json({ available: false, extra: 'internal' });
+  };
+  const response = await post('auth/login-name-availability', { login_name: 'taken_name', password: 'do-not-forward' }, {
+    cookie: 'hakwon_backend_session=do-not-forward',
+  });
+  assert.equal(response.status, 200);
+  assert.deepEqual(await response.json(), { available: false });
+  assert.equal(response.headers.get('cache-control'), 'no-store');
+  assert.equal(calls[0].url, 'https://backend.invalid/shared/auth/login-name-availability');
+  assert.equal(calls[0].method, 'POST');
+  assert.deepEqual(JSON.parse(calls[0].body), { login_name: 'taken_name' });
+  assert.equal(calls[0].headers.Authorization, undefined);
+});
+
+test('availability rejects invalid and cross-origin requests without contacting backend', async () => {
+  assert.equal((await post('auth/login-name-availability', { login_name: 'Invalid!' })).status, 422);
+  assert.equal((await post('auth/login-name-availability', { login_name: 'valid_name' }, { origin: 'https://outside.invalid' })).status, 403);
+  assert.equal((await handleApi(new Request('http://127.0.0.1:5173/api/auth/login-name-availability'))).status, 405);
+  assert.equal(calls.length, 0);
+});
+
+test('availability preserves throttling and never treats errors or malformed data as available', async () => {
+  globalThis.fetch = async () => Response.json({ detail: 'rate limit' }, { status: 429, headers: { 'Retry-After': '60' } });
+  const limited = await post('auth/login-name-availability', { login_name: 'valid_name' });
+  assert.equal(limited.status, 429);
+  assert.equal(limited.headers.get('Retry-After'), '60');
+  for (const response of [Response.json({ available: 'false' }), Response.json({}, { status: 500 })]) {
+    globalThis.fetch = async () => response;
+    assert.equal((await post('auth/login-name-availability', { login_name: 'valid_name' })).status, 503);
+  }
+});

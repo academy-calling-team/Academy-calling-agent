@@ -1,7 +1,7 @@
-import { readAcademy, registerPreview, loginPreview } from '../lib/mock-academy';
+import { readAcademy, registerPreview, loginPreview, previewLoginNameAvailable } from '../lib/mock-academy';
 import type { AccountType } from '../lib/academy-model';
 import { registrationErrors } from '../lib/auth-validation';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { submitBackendAuth, useAuth } from '../hooks/useAuth';
 import { useToast } from '../hooks/useToast';
@@ -22,12 +22,53 @@ export default function AuthPage({ mode }: { mode: 'login' | 'register' }) {
   const [submitting, setSubmitting] = useState(false);
 
   const [touched, setTouched] = useState<Record<string, boolean>>({});
-  useEffect(() => { setTouched({}); }, [mode]);
+  const [availability, setAvailability] = useState<{ name: string; state: 'checking' | 'available' | 'taken' | 'error' | 'limited' } | null>(null);
+  const nameVersion = useRef(0);
+  const nameRequest = useRef<AbortController | null>(null);
+  useEffect(() => {
+    setTouched({});
+    setAvailability(null);
+    return () => { nameVersion.current++; nameRequest.current?.abort(); };
+  }, [mode]);
+  const nameStatus = availability?.name === loginName ? availability.state : null;
   const errors = registrationErrors(loginName, password, confirm);
   function touch(field: string) { setTouched((previous) => ({ ...previous, [field]: true })); }
   function fieldError(field: keyof typeof errors) {
     if (!register || !touched[field]) return '';
-    return errors[field];
+    return errors[field] || (field === 'login_name' && nameStatus === 'taken' ? '이미 사용 중인 아이디입니다' : '');
+  }
+  async function checkLoginName() {
+    touch('login_name');
+    if (!register || errors.login_name) return;
+    // Reusing the same result avoids repeated checks when tabbing through the form.
+    if (availability?.name === loginName && ['checking', 'available', 'taken'].includes(availability.state)) return;
+    const version = ++nameVersion.current;
+    nameRequest.current?.abort();
+    const controller = new AbortController();
+    nameRequest.current = controller;
+    const name = loginName;
+    setAvailability({ name, state: 'checking' });
+    try {
+      let available: boolean;
+      if (mockMode) available = previewLoginNameAvailable(name);
+      else {
+        const response = await fetch('/api/auth/login-name-availability', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ login_name: name }), signal: controller.signal,
+        });
+        if (response.status === 429) {
+          if (version === nameVersion.current) setAvailability({ name, state: 'limited' });
+          return;
+        }
+        if (!response.ok) throw new Error('Availability request failed');
+        const data = await response.json() as { available?: boolean };
+        if (typeof data.available !== 'boolean') throw new Error('Invalid availability response');
+        available = data.available;
+      }
+      if (version === nameVersion.current) setAvailability({ name, state: available ? 'available' : 'taken' });
+    } catch {
+      if (version === nameVersion.current) setAvailability({ name, state: 'error' });
+    }
   }
   if (!ready) {
     return <div className="empty">계정 정보를 확인하고 있어요.</div>;
@@ -67,7 +108,7 @@ export default function AuthPage({ mode }: { mode: 'login' | 'register' }) {
     if (submitting) return;
     if (register) {
       setTouched({ login_name: true, password: true, confirm_password: true, terms: true, overseas: true });
-      if (Object.values(errors).some(Boolean)) return;
+      if (Object.values(errors).some(Boolean) || nameStatus === 'taken') return;
     }
     if (register && !terms) {
       setFormError('이용약관에 동의해 주세요.');
@@ -105,6 +146,12 @@ export default function AuthPage({ mode }: { mode: 'login' | 'register' }) {
         toast.show('로그인되었습니다.');
       }
     } catch (err) {
+      if (register && (err as { status?: number }).status === 409) {
+        nameVersion.current++;
+        nameRequest.current?.abort();
+        setAvailability({ name: loginName, state: 'taken' });
+        touch('login_name');
+      }
       setFormError((err as Error).message);
     } finally {
       setSubmitting(false);
@@ -150,15 +197,24 @@ export default function AuthPage({ mode }: { mode: 'login' | 'register' }) {
               spellCheck={false}
               autoComplete="username"
               value={loginName}
-              onBlur={() => touch('login_name')}
+              onBlur={() => void checkLoginName()}
+              disabled={submitting}
               aria-invalid={Boolean(fieldError('login_name'))}
-              aria-describedby="login-name-help login-name-error"
-              onChange={(e) => setLoginName(e.target.value)}
+              aria-describedby="login-name-help login-name-error login-name-status"
+              onChange={(e) => { nameVersion.current++; nameRequest.current?.abort(); setAvailability(null); setLoginName(e.target.value); setFormError(''); }}
               placeholder="영문 소문자로 시작하는 아이디"
             />
           </label>
           <p id="login-name-help" className="summary-note">3~32자 · 영문 소문자, 숫자, 밑줄(_) 사용</p>
           <p id="login-name-error" className="auth-field-error" aria-live="polite">{fieldError('login_name')}</p>
+          {register && !errors.login_name && nameStatus !== 'taken' && nameStatus ? (
+            <p id="login-name-status" className="summary-note" role="status">{
+              nameStatus === 'checking' ? '아이디 사용 가능 여부를 확인하고 있습니다…'
+                : nameStatus === 'available' ? '사용 가능한 아이디입니다.'
+                : nameStatus === 'limited' ? '확인 요청이 많습니다. 잠시 후 아이디 칸을 선택했다가 이동해 다시 확인해 주세요.'
+                : '아이디 사용 가능 여부를 확인하지 못했습니다. 아이디 칸을 선택했다가 이동해 다시 시도해 주세요.'
+            }</p>
+          ) : null}
           <label className="field">
             비밀번호
             <div className="password-input">
