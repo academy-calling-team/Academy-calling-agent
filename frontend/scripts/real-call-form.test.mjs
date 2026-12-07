@@ -494,7 +494,7 @@ test('refresh changes retry waiting to completed without retaining a callback sc
       questions: [], attempts: [retryAttempt('answered')], result: callbackResult,
     } }));
     await page.getByRole('button', { name: '새로고침', exact: true }).click();
-    await page.getByText('재연락 요청은 기록되었지만 실통화 시험은 1회로 종료되어 자동으로 다시 발신하지 않습니다.', { exact: true }).waitFor();
+    await page.getByText('통화 중 요청한 재연락은 결과에 기록되며 별도 확인이 필요합니다.', { exact: true }).waitFor();
     assert.equal(await page.locator('.retry-panel').count(), 0);
     assert.equal((await page.locator('.status-badges').innerText()).trim(), '상담 완료');
   } finally { await page.close(); }
