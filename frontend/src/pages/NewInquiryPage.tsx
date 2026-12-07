@@ -231,7 +231,7 @@ export default function NewInquiryPage() {
                   {catalog.academies.map((a) => (
                     <option key={a.academy_id} value={a.academy_id}>
                       {a.name} · {a.region}
-                      {a.is_mock ? ' · 목업' : a.can_submit ? ' · 실제 전화 1회' : ' · 발신 불가'}
+                      {a.is_mock ? ' · 목업' : a.can_submit ? ' · 실제 전화' : ' · 발신 불가'}
                     </option>
                   ))}
                 </select>
@@ -364,7 +364,7 @@ export default function NewInquiryPage() {
           {isRealTest ? (
             <section id="real-test-notice">
               <p id="real-test-message" className="notice">
-                {selectedAcademy?.notice || '실제 전화 1회가 접수됩니다.'}
+                {selectedAcademy?.notice || '실제 전화 문의가 접수됩니다.'}
               </p>
               <label className="consent">
                 <input
@@ -374,7 +374,7 @@ export default function NewInquiryPage() {
                   disabled={selectedAcademy?.can_submit === false || submitting}
                   onChange={(e) => update({ real_test_confirm: e.target.checked })}
                 />
-                <span>시험 수신자가 지금 전화를 받을 준비가 되었고 실제 전화 1회를 요청함을 확인합니다.</span>
+                <span>수신자가 실제 전화 발신 안내를 확인했고 전화를 받을 준비가 되었습니다.</span>
               </label>
             </section>
           ) : null}
@@ -387,7 +387,7 @@ export default function NewInquiryPage() {
           <p className="summary-note">
             {mockMode
               ? '격리된 미리보기 데이터로만 접수됩니다. 실제 요청은 전송되지 않습니다.'
-              : '접수 후 학원 응대 시간에 맞춰 처리합니다. 실제 전화가 가능한 학원에는 문의당 1회 발신합니다.'}
+              : '접수 후 학원 응대 시간에 맞춰 처리합니다.'}
           </p>
         </aside>
       </form>

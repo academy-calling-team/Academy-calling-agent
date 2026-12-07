@@ -144,7 +144,7 @@ async function businessRequest(
     const base = backendUrl();
     if (!base) return json({ message: '상담 서비스 연결을 준비하고 있습니다.' }, 503);
     const isPublic = path === '/api/options' || path === '/api/academies';
-    const token = isPublic ? undefined : readCookie(cookieHeader(request), SESSION_COOKIE) ?? undefined;
+    const token = path === '/api/options' ? undefined : readCookie(cookieHeader(request), SESSION_COOKIE) ?? undefined;
     if (!isPublic && !token) return json({ message: businessMessages[401] }, 401);
     const upstream = await fetch(base + path, {
       method: method || (body === undefined ? 'GET' : 'POST'),

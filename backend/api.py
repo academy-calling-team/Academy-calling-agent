@@ -14,7 +14,7 @@ def create_app(engine,internal_key,service=None,worker=None,origins=None,with_au
     if not internal_key: raise ValueError('Internal key must be configured')
     service=service or Service(engine)
     app=FastAPI(title='8조 백엔드 개발 API',version='0.4.0',
-        description='공동 개발 API. 일반 학원은 목업, 지정 시험 학원은 서버 허용·번호·계정 확인 후 실제 전화 최대 1회. 실제 발신은 별도 시험으로 확인.')
+        description='공동 개발 API. 실제 발신과 재발신은 서버의 수신 번호 및 계정 정책을 따릅니다.')
     app.state.service=service
     @app.exception_handler(RequestValidationError)
     async def validation_error(request,error):
@@ -47,11 +47,18 @@ def create_app(engine,internal_key,service=None,worker=None,origins=None,with_au
         return dict(question_codes=QUESTION_LABELS,regions=REGIONS,
             grade=[f'E{i}' for i in range(1,7)]+[f'M{i}' for i in range(1,4)]+[f'H{i}' for i in range(1,4)],
             subject=['KOR','ENG','MATH','SCI','SOC'],level=['HIGH','MID','LOW'])
-    @app.get('/api/academies')
-    def list_academies():
+    @app.get('/api/academies', openapi_extra={'security': [{}]})
+    def list_academies(credentials:HTTPAuthorizationCredentials|None=Depends(bearer)):
         with engine.connect() as c:
+            owner = None
+            if credentials and service.real_test.retry_mode == 'trial':
+                try:
+                    owner = service.owner(c, credentials.credentials)
+                except HTTPException as exc:
+                    if exc.status_code != 401:
+                        raise
             return [dict(academy_id=r['id'],name=r['name'],region=r['region'],is_mock=r['is_mock'],
-                         **service.real_test.public(r))
+                         **service.real_test.public(r, owner, service.policy.max_attempts))
                     for r in c.execute(select(academies)).mappings()]
     @app.post('/api/inquiries',status_code=201)
     def create(body:InquiryInput,token:str=Depends(auth),

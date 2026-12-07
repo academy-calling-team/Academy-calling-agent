@@ -31,6 +31,17 @@ def main():
                     accounts.c.enabled==True,accounts.c.terms_agreed_at.is_not(None))).scalar_one_or_none()
                 if not owner:raise ValueError('Enabled account with terms agreement required')
                 print(json.dumps({'owner':owner}));return
+            if action == 'retry_target':
+                owner = c.execute(select(accounts.c.user_id).where(
+                    accounts.c.login_name == request['login_name'], accounts.c.enabled == True,
+                    accounts.c.account_type == 'parent', accounts.c.terms_agreed_at.is_not(None))).scalar_one_or_none()
+                registered = c.execute(select(academies.c.phone).where(
+                    academies.c.id == request['academy_id'], academies.c.is_mock == False)).scalar_one_or_none()
+                destination = phone(registered)
+                if not owner or not destination:
+                    raise ValueError('An enabled parent account and real academy with a mobile number are required')
+                print(json.dumps(dict(owner=owner, destination=destination)))
+                return
             if action not in ['prepare','configure','clear']:raise ValueError('Invalid action')
             number=phone(request.get('phone')) if action=='configure' else None
             if action=='configure' and number is None:raise ValueError('One Korean mobile number required')
