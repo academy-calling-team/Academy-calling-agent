@@ -2,10 +2,13 @@
 from datetime import datetime, timedelta, timezone
 
 import pytest
-from sqlalchemy import create_engine, select
+from fastapi.testclient import TestClient
+from sqlalchemy import create_engine, select, update
 
+from api import create_app
 from contracts import EventInput, InquiryInput, ResultInput
-from schema import academies, calls, inquiries, users
+from real_test import RealTestPolicy
+from schema import academies, accounts, calls, inquiries, users
 from service import Policy, Service, digest
 from worker import make_result
 
@@ -127,3 +130,52 @@ def test_old_permanent_rejection_result_does_not_cancel_new_attempt(schedule):
 def test_retry_delays_must_be_positive(delays):
     with pytest.raises(ValueError, match='Retry delays'):
         Policy(retry_delays_seconds=delays)
+
+
+@pytest.mark.parametrize(('mode', 'trial_owner', 'delays', 'answered'), [
+    ('trial', 'owner', (60, 120, 180), False),
+    ('trial', 'owner', (60,), True),
+    ('trial', 'other', (), False),
+    ('standard', '', (300, 600, 1800), False),
+    ('off', '', (), False),
+])
+def test_live_retry_scope_schedule_and_dispatch(schedule, mode, trial_owner, delays, answered):
+    service, engine, clock, iid = schedule
+    number = '+821000000001'
+    with engine.begin() as connection:
+        connection.execute(update(academies).values(is_mock=False, phone=number))
+        connection.execute(accounts.insert().values(user_id='owner', login_name='fixture_parent',
+            password_hash='unused-test-fixture', enabled=True, terms_agreed_at=service.now()))
+    service.real_test = RealTestPolicy(enabled=True, mode='allowlist', allowed_to=number,
+        retry_mode=mode, retry_academy_id='academy', retry_inquirer_id=trial_owner, retry_to=number)
+
+    expected = 4 if delays else 1
+    assert service.get(iid, 'test-token')['academy']['max_attempts'] == expected
+    with TestClient(create_app(engine, 'fixture-key', service)) as client:
+        public = client.get('/api/academies').json()[0]
+        owned = client.get('/api/academies', headers={'Authorization': 'Bearer test-token'}).json()[0]
+        assert public['max_attempts'] == (4 if mode == 'standard' else 1)
+        assert owned['max_attempts'] == expected
+    cid = service.reserve()[0]
+    for attempt, delay in enumerate(delays, 1):
+        dispatch = dispatch_payload(engine, cid)
+        assert service.authorize_real_dispatch(dispatch)
+        assert dispatch['attempt_no'] == attempt
+        service.event(cid, EventInput(event_id=f'live_{attempt}', type='no_answer', occurred_at=clock[0]))
+        assert service.get(iid, 'test-token')['status'] == 'retry_wait'
+        clock[0] += timedelta(seconds=delay - 1)
+        assert service.reserve() == []
+        clock[0] += timedelta(seconds=1)
+        cid = service.reserve()[0]
+
+    dispatch = dispatch_payload(engine, cid)
+    assert service.authorize_real_dispatch(dispatch)
+    if answered:
+        service.result(cid, ResultInput.model_validate(make_result(dispatch)))
+    else:
+        service.event(cid, EventInput(event_id='last_live', type='no_answer', occurred_at=clock[0]))
+    clock[0] += timedelta(hours=1)
+    assert service.reserve() == []
+    detail = service.get(iid, 'test-token')
+    assert detail['status'] == ('completed' if answered else 'failed')
+    assert len(detail['attempts']) == 1 + len(delays)

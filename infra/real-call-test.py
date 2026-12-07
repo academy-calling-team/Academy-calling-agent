@@ -19,6 +19,8 @@ import time
 BASE=Path('/opt/team8-shared-api')
 NAMES=['team8-shared-api','team8-shared-worker','team8-shared-queue']
 SETTING_KEYS=['CLAWOPS_API_KEY','CLAWOPS_ACCOUNT_ID','CLAWOPS_SERVICE_AGENT_ID','CLAWOPS_FROM_NUMBER']
+RETRY_ACTIONS = ('retry-trial', 'retry-standard', 'retry-off')
+RETRY_TARGET_KEYS = ('REAL_CALL_RETRY_ACADEMY_ID', 'REAL_CALL_RETRY_INQUIRER_ID', 'REAL_CALL_RETRY_TO')
 
 def docker(*args):
     # Suppress stderr as container failures can include submitted values.
@@ -106,8 +108,14 @@ def confirmed_receivers(*, multiple):
     return ','.join(numbers)
 
 def main():
-    parser=argparse.ArgumentParser();parser.add_argument('action',choices=['status','prepare','configure','configure-allowlist','enable','disable'])
-    action=parser.parse_args().action
+    parser=argparse.ArgumentParser()
+    parser.add_argument('action',choices=['status','prepare','configure','configure-allowlist','enable','disable',*RETRY_ACTIONS])
+    parser.add_argument('--academy-id')
+    parser.add_argument('--login-name')
+    args=parser.parse_args()
+    action=args.action
+    if action == 'retry-trial' and not (args.academy_id and args.login_name):
+        parser.error('retry-trial requires --academy-id and --login-name')
     if os.geteuid()!=0:raise ValueError('Run with sudo on the EC2 host')
     os.umask(0o077)
     with open(BASE/'deployment.lock','a') as lock:
@@ -121,14 +129,29 @@ def main():
                 worker_enabled=worker.get('REAL_CALLS_ENABLED')=='1',
                 settings_prepared=all(worker.get(k) for k in SETTING_KEYS),
                 mode=api.get('REAL_CALL_MODE','legacy'),
+                retry_mode=api.get('REAL_CALL_RETRY_MODE','off'),
                 allowed_number_count=len(api['REAL_CALL_ALLOWED_TO'].split(',')) if api.get('REAL_CALL_ALLOWED_TO') else 0,
                 allowlists_match=api.get('REAL_CALL_ALLOWED_TO')==worker.get('REAL_CALL_ALLOWED_TO'),
                 test_account_prepared=bool(api.get('REAL_TEST_INQUIRER_ID')))));return
         if action=='prepare':print(json.dumps(db('prepare')));return
         # Do not interrupt in-flight calls or silently revive queued work after enabling.
-        if state['active_calls'] or (action in ['configure','configure-allowlist','enable'] and state['pending_real_inquiries']):
+        if state['active_calls'] or (action in ['configure','configure-allowlist','enable',*RETRY_ACTIONS] and state['pending_real_inquiries']):
             raise ValueError('Wait for active calls/pending real inquiries before changing call settings')
-        if action in ['configure','configure-allowlist']:
+        if action in RETRY_ACTIONS:
+            retry_mode = action.removeprefix('retry-')
+            if retry_mode != 'off' and not (allowlist_mode and api.get('REAL_CALLS_ENABLED') == '1'
+                    and worker.get('REAL_CALLS_ENABLED') == '1'
+                    and api.get('REAL_CALL_ALLOWED_TO') == worker.get('REAL_CALL_ALLOWED_TO')):
+                raise ValueError('Enable allowlist calling with identical API and worker lists first')
+            for key in RETRY_TARGET_KEYS:
+                api.pop(key, None)
+            api['REAL_CALL_RETRY_MODE'] = retry_mode
+            if retry_mode == 'trial':
+                target = db('retry_target', academy_id=args.academy_id, login_name=args.login_name)
+                if target['destination'] not in api.get('REAL_CALL_ALLOWED_TO', '').split(','):
+                    raise ValueError('The test academy number must already be on the allowlist')
+                api.update(zip(RETRY_TARGET_KEYS, (args.academy_id, target['owner'], target['destination'])))
+        elif action in ['configure','configure-allowlist']:
             if api.get('REAL_CALLS_ENABLED')=='1' or worker.get('REAL_CALLS_ENABLED')=='1':
                 raise ValueError('Disable real calls before configuring')
             if action=='configure-allowlist':
@@ -172,7 +195,8 @@ def main():
             # Ensure a later manual recreation cannot accidentally enable dialing.
             api.pop('REAL_CALLS_ENABLED',None);worker.pop('REAL_CALLS_ENABLED',None)
             write_env(api_path,api);write_env(worker_path,worker);raise
-        print(json.dumps({'status':action+'d','real_calls_enabled':action=='enable','containers_recreated':True}))
+        print(json.dumps(dict(status=action+'d', real_calls_enabled=api.get('REAL_CALLS_ENABLED')=='1',
+            retry_mode=api.get('REAL_CALL_RETRY_MODE','off'), containers_recreated=True)))
 
 if __name__=='__main__':
     try:main()

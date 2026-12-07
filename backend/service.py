@@ -15,7 +15,7 @@ from schema import (metadata, users, academies, inquiries, questions, calls, eve
                     outbox, delivery_leases, corrections, academy_policies,
                     academy_classes, academy_call_hours, academy_setting_states)
 from worker_errors import WorkerRejected, WorkerProtocolError
-from real_test import RealTestPolicy, phone
+from real_test import RealTestPolicy, TRIAL_RETRY_DELAYS, phone
 from contracts import QUESTION_LABELS, CALL_STATUS_LABELS_KR, CALL_OUTCOME_LABELS_KR
 
 
@@ -162,9 +162,10 @@ class Policy:
             raise ValueError('Priority waiting limits must be positive')
         if not self.retry_delays_seconds or any(delay < 1 for delay in self.retry_delays_seconds):
             raise ValueError('Retry delays must be positive')
-    def retry_delay(self, attempt_no):
+    def retry_delay(self, attempt_no, delays=None):
         # A failed first call waits 5 minutes; later failures wait 10, then 30.
-        return self.retry_delays_seconds[min(attempt_no-1,len(self.retry_delays_seconds)-1)]
+        delays = self.retry_delays_seconds if delays is None else delays
+        return delays[min(attempt_no-1,len(delays)-1)]
 
 class Service:
     def __init__(self, engine, policy=None, clock=None,allow_legacy_tokens=True,real_test=None):
@@ -172,10 +173,6 @@ class Service:
         self.clock = clock or (lambda: datetime.now(timezone.utc))
         self.allow_legacy_tokens=allow_legacy_tokens
         self.real_test=real_test or RealTestPolicy()
-    def attempt_limit(self,c,academy_id):
-        mock=c.execute(select(academies.c.is_mock).where(academies.c.id==academy_id)).scalar_one()
-        return self.policy.max_attempts if mock else 1
-
     def permits_real_call(self, c, academy, owner):
         if not self.real_test.permits(academy, owner):
             return False
@@ -191,7 +188,9 @@ class Service:
             row=c.execute(select(inquiries).where(inquiries.c.id==call['inquiry_id'])).mappings().one()
             ac=c.execute(select(academies).where(academies.c.id==row['academy_id'])).mappings().one()
             return bool(self.permits_real_call(c,ac,row['inquirer_id'])
-                and call['attempt_no']==1 and payload.get('is_mock') is False
+                and 1 <= call['attempt_no'] <= self.real_test.attempt_limit(
+                    ac, row['inquirer_id'], self.policy.max_attempts)
+                and payload.get('is_mock') is False
                 and phone(payload.get('to'))==phone(ac['phone'])
                 and fingerprint(payload)==fingerprint(call['dispatch_payload']))
     def now(self): return utc(self.clock())
@@ -289,7 +288,7 @@ class Service:
                     final['review_revision']=review['revision'] if review else 0
             return aware(dict(inquiry_id=iid,inquirer_id=owner,status=row['status'],created_at=row['created_at'],student=row['student'],
                 academy={'academy_id':ac['id'],'name':ac['name'],'is_mock':ac['is_mock'],
-                         **self.real_test.public(ac)},
+                         **self.real_test.public(ac, owner, self.policy.max_attempts)},
                 questions=[dict(
                     question_id=q['id'],
                     question_code=q['code'],
@@ -415,9 +414,9 @@ class Service:
             slots = self.academy_slots(c, academy_id, available, now, rule)
             if slots <= 0:
                 continue
-            limit = self.attempt_limit(c, academy_id)
             eligible = []
             for row in permitted:
+                limit = self.real_test.attempt_limit(academy, row['inquirer_id'], self.policy.max_attempts)
                 if row['attempt_count'] >= limit:
                     self.fail(c, row['id'], 'retry_exhausted')
                 else:
@@ -634,12 +633,11 @@ class Service:
     def finish(self,c,call,outcome,callback_at=None,permanent=False,callback_requested=False):
         c.execute(update(calls).where(calls.c.id==call['id']).values(status='finished',outcome=outcome))
         latest=c.execute(select(func.max(calls.c.attempt_no)).where(calls.c.inquiry_id==call['inquiry_id'])).scalar_one()
-        state=c.execute(select(inquiries.c.status).where(inquiries.c.id==call['inquiry_id'])).scalar_one()
-        if call['attempt_no']!=latest or state in ['completed','failed']: return False
-        academy_id=c.execute(select(inquiries.c.academy_id).where(inquiries.c.id==call['inquiry_id'])).scalar_one()
-        attempt_limit=self.attempt_limit(c,academy_id)
-        is_mock=c.execute(select(academies.c.is_mock).where(academies.c.id==academy_id)).scalar_one()
-        if not is_mock and outcome=='answered':
+        inquiry=c.execute(select(inquiries).where(inquiries.c.id==call['inquiry_id'])).mappings().one()
+        if call['attempt_no']!=latest or inquiry['status'] in ['completed','failed']: return False
+        academy=c.execute(select(academies).where(academies.c.id==inquiry['academy_id'])).mappings().one()
+        attempt_limit=self.real_test.attempt_limit(academy, inquiry['inquirer_id'], self.policy.max_attempts)
+        if not academy['is_mock'] and outcome=='answered':
             # Record the answer, including callback metadata, without scheduling another call.
             c.execute(update(inquiries).where(inquiries.c.id==call['inquiry_id']).values(status='completed'))
             return True
@@ -654,7 +652,8 @@ class Service:
         if outcome=='answered' and callback_at is None:
             c.execute(update(inquiries).where(inquiries.c.id==call['inquiry_id']).values(status='completed'))
         elif retry and not permanent and call['attempt_no']<attempt_limit:
-            at=utc(callback_at) if callback_at else self.now()+timedelta(seconds=self.policy.retry_delay(call['attempt_no']))
+            delays = TRIAL_RETRY_DELAYS if self.real_test.retry_trial(academy, inquiry['inquirer_id']) else None
+            at=utc(callback_at) if callback_at else self.now()+timedelta(seconds=self.policy.retry_delay(call['attempt_no'], delays))
             c.execute(update(inquiries).where(inquiries.c.id==call['inquiry_id']).values(status='retry_wait',next_at=at))
         else:
             # Keep rejection fallback handling unchanged; its policy is a separate task.
@@ -762,7 +761,9 @@ class Service:
             if body.action=='schedule':
                 if utc(body.callback_at)<=self.now():raise HTTPException(422,'Callback must be in the future')
                 attempts=c.execute(select(func.count()).select_from(calls).where(calls.c.inquiry_id==iid)).scalar_one()
-                if attempts>=self.attempt_limit(c,inquiry['academy_id']):raise HTTPException(409,'Call attempt limit reached')
+                academy=c.execute(select(academies).where(academies.c.id==inquiry['academy_id'])).mappings().one()
+                if attempts>=self.real_test.attempt_limit(academy,inquiry['inquirer_id'],self.policy.max_attempts):
+                    raise HTTPException(409,'Call attempt limit reached')
                 c.execute(update(inquiries).where(inquiries.c.id==iid).values(next_at=utc(body.callback_at)))
             else:
                 c.execute(update(inquiries).where(inquiries.c.id==iid).values(status='completed'))

@@ -145,12 +145,9 @@ export default function DetailPage() {
                 {descriptions[t.status] || '상담 상태를 확인하고 있습니다.'}
               </div>
             )}
-            {t.academy?.is_mock === false ? (
-              <p className="notice">실통화 시험 · 최대 1회 · 미응답 시 자동 재발신 없음</p>
-            ) : null}
             {t.status === 'completed' && t.result?.callback_requested ? (
               <p className="notice">{t.academy?.is_mock === false
-                ? '재연락 요청은 기록되었지만 실통화 시험은 1회로 종료되어 자동으로 다시 발신하지 않습니다.'
+                ? '통화 중 요청한 재연락은 결과에 기록되며 별도 확인이 필요합니다.'
                 : '이전 통화의 재연락 요청이 기록되어 있습니다. 현재 처리 상태는 완료이며 추가 발신 일정이 확정된 것은 아닙니다.'}</p>
             ) : null}
             {t.review_required ? (
