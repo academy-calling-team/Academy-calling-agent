@@ -21,3 +21,4 @@
 - Gemini 무료 등급은 입력을 제품 개선에 쓰고 사람이 검토할 수 있어, 실제 학원 통화에는 유료 등급 키만 쓴다고 적었다
 - 법률 검토를 받은 문구는 아니다
 - 12/8 보완: OpenAI API 계약 법인(강유준 확인, Services Agreement 2026-01-01 시행)과 Gemini 판정용 키 프로젝트(Tier 1, 개발자 로그 7일로 설정, 김규림 AI Studio 확인)를 반영해 대괄호를 지웠다. 남은 확인: ClawOps 통화 뒤 전사 엔진, GPT-Live 녹음 저장(store)·학습 설정, Google 유료 등급 계약 법인
+- 12/8 추가: 판정용 Gemini 키 결제 계정 주소가 한국이라 Google 공식 법인 표(cloud.google.com/terms/google-entity, Gemini API Paid Services 행) 기준 계약 법인을 Google Cloud Korea LLC로 고쳤다(강유준 지적, Claude가 표를 브라우저로 열어 확인)
