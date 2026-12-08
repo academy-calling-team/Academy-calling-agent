@@ -1,5 +1,6 @@
 """Real-dispatch boundaries on MySQL; fake HTTP transport never places calls."""
 import copy
+import json
 from datetime import timedelta
 from uuid import uuid4
 import httpx
@@ -38,6 +39,9 @@ def test_real_exact_dispatch_and_duplicate_result(real_env):
     try:
         assert e['s'].deliver(adapter,[cid])[0]['accepted']
         assert len(seen)==1 and not e['s'].deliver(adapter,[cid])
+        assert json.loads(seen[0])['disclosure_text'] == (
+            '이 통화는 녹음되고, 통화 내용은 해외 AI 서비스에서 처리됩니다.'
+        )
         body=make_result(payload(e,cid),negative=['shuttle'])
         assert send(e,cid,body).json()['applied']
         assert send(e,cid,body).json()['duplicate']
