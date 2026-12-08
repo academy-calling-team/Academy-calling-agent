@@ -149,7 +149,7 @@ class Policy:
     max_delivery_attempts: int = 3
     max_seconds: int = 180
     delivery_lease_seconds: int = 30
-    disclosure_text: str = '이 통화는 녹음되고, 통화 내용은 해외 AI 서비스에서 처리됩니다. 잠시 통화 괜찮으실까요?'
+    disclosure_text: str = '이 통화는 녹음되고, 통화 내용은 해외 AI 서비스에서 처리됩니다.'
     # Development defaults for ordering eligible inquiries within an academy.
     priority_aging_minutes: int = 60
     priority_overdue_minutes: int = 240
