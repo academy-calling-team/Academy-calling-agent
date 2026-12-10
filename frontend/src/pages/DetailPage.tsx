@@ -7,6 +7,7 @@ import { ErrorPanel, Loading, StatusBadge } from '../components/ui';
 import {
   active,
   answerView,
+  consultView,
   failureReasons,
   fieldLabel,
   questionLabel,
@@ -79,6 +80,7 @@ export default function DetailPage() {
   }
 
   const t = detail;
+  const consult = consultView(t.result);
   const retry = retryView(t);
   const phase = t.status === 'queued' ? 0 : ['calling', 'retry_wait'].includes(t.status) ? 1 : 2;
   const descriptions: Record<string, string> = {
@@ -176,16 +178,19 @@ export default function DetailPage() {
           </div>
         </section>
         <aside>
-          <div className="tip-card">
+          <section className="tip-card consultation-card" aria-label="추가 상담 안내">
             <div className="eyebrow">CONSULTATION</div>
             <h3>추가 상담 안내</h3>
-            <p>
-              {t.result?.consult_accepted === true
-                ? '학원에서 추가 상담이 가능하다고 답변했습니다.'
-                : t.result?.consult_accepted === false
-                  ? '학원에서 추가 상담이 어렵다고 답변했습니다.'
-                  : '추가 상담 가능 여부는 아직 확인되지 않았습니다.'}
-            </p>
+            <span className={`badge consult-status ${consult.kind === 'unknown' || consult.kind === 'refused' ? 'review' : consult.kind === 'no' ? 'failed' : ''}`}>
+              {consult.label}
+            </span>
+            <p>{consult.detail}</p>
+            {consult.guidance ? (
+              <section className="answer-guidance" aria-label="안내받은 경로">
+                <h4>안내받은 경로</h4>
+                <p>{consult.guidance}</p>
+              </section>
+            ) : null}
             {t.result?.available_times?.length ? (
               <>
                 <ul>
@@ -197,7 +202,7 @@ export default function DetailPage() {
               </>
             ) : null}
             <ResultEvidence value={t.result?.consult} />
-          </div>
+          </section>
           {t.attempts?.length ? (
             <div className="tip-card">
               <div className="eyebrow">CALL LOG</div>

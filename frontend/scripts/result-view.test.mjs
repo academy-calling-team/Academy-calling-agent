@@ -30,6 +30,10 @@ test('demo scenarios remain available with an older preview cache', async () => 
     const evidence = await mockRequest('/api/inquiries/mock-evidence');
     assert.ok(evidence.result.answers.some(answer => answer.evidence_dialogue?.length));
     assert.ok(evidence.result.consult.evidence_dialogue.length);
+    const consult = await mockRequest('/api/inquiries/mock-consult-refused');
+    assert.equal(consult.result.consult.reason, 'refused');
+    assert.equal(consult.result.consult_accepted, null);
+    assert.equal(consult.result.consult.source_text, '방문해서 상담받으세요.');
     const noClass = await mockRequest('/api/inquiries/mock-no-class');
     const skipped = noClass.result.answers.filter(answer => answer.reason === 'not_asked');
     assert.deepEqual(skipped.map(answer => answer.question_code), ['vacancy', 'class_time']);
@@ -38,4 +42,26 @@ test('demo scenarios remain available with an older preview cache', async () => 
     if (previousStorage === undefined) delete globalThis.sessionStorage;
     else globalThis.sessionStorage = previousStorage;
   }
+});
+
+test('consultation reuses answer rules while distinguishing unasked and explicit answers', async () => {
+  const { consultView } = await import('../src/lib/inquiry-model.ts');
+  const reasonText = '통화가 종료되어 추가 상담을 묻지 못했습니다.';
+  assert.equal(consultView({ consult: { reason: 'not_asked', reason_text: reasonText } }).label, '묻지 못함');
+  assert.equal(consultView({ consult: { reason: 'not_asked', reason_text: reasonText } }).detail, reasonText);
+  for (const reason of ['unknown', 'uncertain', null, 'future_reason']) {
+    assert.equal(consultView({ consult: { reason } }).label, '미확인');
+  }
+  assert.equal(consultView(null).label, '미확인');
+  const visit = consultView({ consult: { reason: 'refused', source_text: '방문해서 상담받으세요.' } });
+  assert.equal(visit.label, '직접 확인 필요');
+  assert.equal(visit.guidance, '방문해서 상담받으세요.');
+  assert.equal(consultView({ consult: { reason: 'refused' } }).guidance, undefined);
+  assert.equal(consultView({ consult: { reason: 'refused', source_text: '홈페이지에서도 확인하실 수 없습니다.' } }).guidance, undefined);
+  const evidence = { reason: 'refused', evidence_dialogue: [{ speaker: 'academy', text: '카카오톡으로 문의해 주세요.' }] };
+  assert.equal(consultView({ consult: evidence }).guidance, '카카오톡으로 문의해 주세요.');
+  evidence.evidence_dialogue[0].speaker = 'agent';
+  assert.equal(consultView({ consult: evidence }).guidance, undefined);
+  assert.equal(consultView({ consult_accepted: true, consult: { reason: 'refused' } }).label, '가능');
+  assert.equal(consultView({ consult_accepted: false, consult: { reason: 'unknown' } }).label, '불가');
 });

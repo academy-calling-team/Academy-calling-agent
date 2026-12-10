@@ -17,6 +17,7 @@ export default function AuthPage({ mode }: { mode: 'login' | 'register' }) {
   const [confirm, setConfirm] = useState('');
   const [terms, setTerms] = useState(false);
   const [overseasTransfer, setOverseasTransfer] = useState(false);
+  const noticeDialog = useRef<HTMLDialogElement>(null);
   const [showPassword, setShowPassword] = useState(false);
   const [formError, setFormError] = useState('');
   const [submitting, setSubmitting] = useState(false);
@@ -268,24 +269,30 @@ export default function AuthPage({ mode }: { mode: 'login' | 'register' }) {
                 이용약관에 동의합니다. (필수)
               </label>
               <p id="terms-error" className="auth-field-error" aria-live="polite">{touched.terms && !terms ? '이용약관에 동의해 주세요.' : ''}</p>
-              <label className="auth-terms">
-                <input
-                  type="checkbox"
-                  name="overseas_transfer_agreed"
-                  onBlur={() => touch('overseas')}
-                  aria-invalid={Boolean(touched.overseas && !overseasTransfer)}
-                  required
-                  checked={overseasTransfer}
-                  disabled={submitting}
-                  aria-describedby="overseas-transfer-description overseas-error"
-                  onChange={(e) => setOverseasTransfer(e.target.checked)}
-                />
-                개인정보 국외 이전에 동의합니다. (필수)
-              </label>
+              <div className="overseas-consent-row">
+                <label className="auth-terms">
+                  <input
+                    type="checkbox"
+                    name="overseas_transfer_agreed"
+                    onBlur={() => touch('overseas')}
+                    aria-invalid={Boolean(touched.overseas && !overseasTransfer)}
+                    required
+                    checked={overseasTransfer}
+                    disabled={submitting}
+                    aria-describedby="overseas-transfer-description overseas-error"
+                    onChange={(e) => setOverseasTransfer(e.target.checked)}
+                  />
+                  [필수] 개인정보 국외 이전 동의
+                </label>
+                <button className="consent-details" type="button" aria-haspopup="dialog" aria-controls="overseas-transfer-dialog" onClick={() => {
+                  noticeDialog.current?.showModal();
+                  noticeDialog.current?.querySelector('h2')?.focus();
+                }}>상세 보기 <span aria-hidden="true">›</span></button>
+              </div>
               <p id="overseas-error" className="auth-field-error" aria-live="polite">{touched.overseas && !overseasTransfer ? '개인정보 국외 이전에 동의해 주세요.' : ''}</p>
-              <p id="overseas-transfer-description" className="summary-note">
-                AI 전화 상담 및 상담 결과 제공을 위해 상담에 포함된 개인정보가 국외의 AI·음성 처리 서비스로 전송·처리될 수 있습니다.
-                동의를 거부할 수 있으나, 동의하지 않으면 회원가입을 진행할 수 없습니다.
+              <p id="overseas-transfer-description" className="summary-note overseas-summary">
+                AI 전화 상담을 위해 통화 음성·텍스트가 국외 서비스로 전송됩니다.<br />
+                동의를 거부하면 AI 전화 상담을 이용할 수 없습니다.
               </p>
             </>
           ) : null}
@@ -308,6 +315,28 @@ export default function AuthPage({ mode }: { mode: 'login' | 'register' }) {
           )}
         </div>
       </section>
+      {register ? (
+        <dialog id="overseas-transfer-dialog" className="overseas-dialog" ref={noticeDialog} aria-labelledby="overseas-dialog-title" aria-describedby="overseas-dialog-intro">
+          <div className="overseas-dialog-header">
+            <h2 id="overseas-dialog-title" tabIndex={-1}>[필수] 개인정보 국외 이전 동의</h2>
+            <button type="button" className="overseas-dialog-close" aria-label="국외 이전 안내 닫기" onClick={() => noticeDialog.current?.close()}>×</button>
+          </div>
+          <div className="overseas-dialog-body overseas-notice">
+            <p id="overseas-dialog-intro">AI 상담원의 통화 진행, 통화 받아쓰기와 결과 정리를 위해, 통화 음성과 통화 내용 텍스트가 아래와 같이 국외로 전송됩니다. 통화 내용에는 문의 시 입력한 학원명, 학생의 학년·과목·수준·거주 지역이 포함될 수 있습니다.</p>
+            <ul>
+              <li><strong>받는 자:</strong> OpenAI, L.L.C. (미국, 실시간 음성 대화), ElevenLabs Inc. (미국, 통화 받아쓰기), OpenAI OpCo, LLC (미국, 답변 판정), Google Cloud Korea LLC (답변 판정, 처리 국가: 미국 등 Google 시설이 있는 국가). 앞의 두 곳은 통화 플랫폼 한국AI통신을 거쳐 전송됩니다</li>
+              <li><strong>연락처:</strong> OpenAI <a href="mailto:dsar@openai.com">dsar@openai.com</a>, ElevenLabs <a href="mailto:privacy@elevenlabs.io">privacy@elevenlabs.io</a>, <a href="https://support.google.com/policies?p=privpol_privts" target="_blank" rel="noopener noreferrer">Google 개인정보 문의</a></li>
+              <li><strong>시기와 방법:</strong> 통화 중(음성) 또는 통화 종료 뒤(음성·텍스트), 암호화된 네트워크로 전송</li>
+              <li><strong>목적:</strong> 실시간 음성 대화, 통화 받아쓰기, 질문별 답변 판정과 결과 요약</li>
+              <li><strong>보유 기간:</strong> OpenAI 남용 감시 기록 최대 30일, ElevenLabs 2년, Google 남용 감시용으로 제한된 기간 보관(일수 비공개)·개발자 로그 7일</li>
+            </ul>
+            <p>동의를 거부할 수 있으며, 거부하면 AI 전화 상담을 이용할 수 없습니다.</p>
+          </div>
+          <div className="overseas-dialog-footer">
+            <button type="button" className="button primary" onClick={() => noticeDialog.current?.close()}>닫기</button>
+          </div>
+        </dialog>
+      ) : null}
     </div>
   );
 }

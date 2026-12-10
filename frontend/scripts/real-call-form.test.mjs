@@ -178,7 +178,7 @@ test('registration requires explicit consent and login then loads owned inquirie
     await page.getByRole('button', { name: '회원가입 ↗' }).click();
     assert.equal(submissions.length, 0);
     await page.locator('[name=terms_agreed]').check();
-    const overseasConsent = page.getByRole('checkbox', { name: '개인정보 국외 이전에 동의합니다. (필수)', exact: true });
+    const overseasConsent = page.getByRole('checkbox', { name: '[필수] 개인정보 국외 이전 동의', exact: true });
     assert.equal(await overseasConsent.isChecked(), false);
     assert.equal(await overseasConsent.getAttribute('aria-describedby'), 'overseas-transfer-description overseas-error');
     await page.getByRole('button', { name: '회원가입 ↗' }).click();
@@ -748,5 +748,119 @@ test('signup still shows a username conflict returned by final registration', as
     assert.equal(await name.getAttribute('aria-invalid'), 'true');
     await name.fill('another_name');
     assert.equal(await page.locator('#auth-form-error').textContent(), '');
+  } finally { await page.close(); }
+});
+
+test('consultation card distinguishes server reasons and preserves explicit answers and evidence', async () => {
+  const cases = [
+    { reason: 'refused', label: '직접 확인 필요', text: '방문 상담을 안내했습니다.', source: '방문해서 상담받으세요.', guidance: true },
+    { reason: 'refused', label: '직접 확인 필요', text: '전화로 안내하지 않습니다.' },
+    { reason: 'not_asked', label: '묻지 못함', text: '통화가 끝나 추가 상담을 묻지 못했습니다.' },
+    { reason: 'unknown', label: '미확인', text: '추가 상담에 대한 답변이 없습니다.' },
+    { reason: 'uncertain', label: '미확인', text: '담당자 확인이 필요합니다.' },
+    { accepted: true, label: '가능', expected: '학원에서 추가 상담이 가능하다고 답변했습니다.' },
+    { accepted: false, label: '불가', expected: '학원에서 추가 상담이 어렵다고 답변했습니다.' },
+    { label: '미확인', expected: '추가 상담 가능 여부는 아직 확인되지 않았습니다.' },
+  ];
+  for (const sample of cases) {
+    const result = { answers: [], consult_accepted: sample.accepted ?? null,
+      ...(sample.reason ? { consult: { reason: sample.reason, reason_text: sample.text, source_text: sample.source } } : {}) };
+    const { page } = await fixture('/detail/fixture-inquiry', { detail: { result } });
+    try {
+      const card = page.getByRole('region', { name: '추가 상담 안내', exact: true });
+      await card.getByText(sample.label, { exact: true }).waitFor();
+      await card.getByText(sample.text || sample.expected, { exact: true }).waitFor();
+      assert.equal(await card.getByRole('region', { name: '안내받은 경로', exact: true }).count(), sample.guidance ? 1 : 0);
+      if (sample.source) assert.equal(await card.locator('blockquote').textContent(), sample.source);
+    } finally { await page.close(); }
+  }
+});
+
+test('consultation direct-confirmation preview works with old cache and fits report screenshots', async () => {
+  const page = await browser.newPage({ viewport: { width: 1440, height: 1000 } });
+  const requests = [];
+  page.on('request', request => { if (new URL(request.url()).pathname.startsWith('/api/')) requests.push(request.url()); });
+  try {
+    await page.addInitScript(() => {
+      sessionStorage.setItem('hakwon:isolated-mock:v1', JSON.stringify({ rows: [], keys: {} }));
+    });
+    await page.goto(base + '/detail/mock-consult-refused?preview=mock');
+    const card = page.getByRole('region', { name: '추가 상담 안내', exact: true });
+    await card.getByText('직접 확인 필요', { exact: true }).waitFor();
+    await card.getByRole('region', { name: '안내받은 경로', exact: true }).getByText('방문해서 상담받으세요.', { exact: true }).waitFor();
+    assert.equal(await card.locator('.evidence-dialogue li').count(), 2);
+    assert.equal(await card.getByText('추가 상담 가능 여부는 아직 확인되지 않았습니다.', { exact: true }).count(), 0);
+    assert.equal(await card.getByText('가능한 시간이며 예약 확정이 아닙니다.', { exact: true }).count(), 0);
+    for (const width of [1440, 390]) {
+      await page.setViewportSize({ width, height: 1000 });
+      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+      await page.screenshot({ path: `/tmp/consult-refused-${width}.png`, fullPage: true });
+    }
+    await page.reload();
+    await card.getByText('직접 확인 필요', { exact: true }).waitFor();
+    assert.equal(requests.length, 0);
+  } finally { await page.close(); }
+});
+
+test('registration displays the complete PR94 notice in a compact, accessible dialog', async () => {
+  const { page, submissions } = await fixture('/register', { loggedIn: false });
+  try {
+    const consent = page.getByRole('checkbox', { name: '[필수] 개인정보 국외 이전 동의', exact: true });
+    await consent.waitFor();
+    const details = page.getByRole('button', { name: '상세 보기', exact: true });
+    const dialog = page.getByRole('dialog', { name: '[필수] 개인정보 국외 이전 동의', exact: true });
+    assert.equal(await dialog.count(), 0);
+    assert.equal(await consent.isChecked(), false);
+    await page.locator('[name=login_name]').fill('notice_fixture');
+    await page.locator('[name=password]').fill('fixture-password-123');
+    await page.locator('[name=confirm_password]').fill('fixture-password-123');
+    await details.click();
+    await dialog.waitFor();
+    const notice = dialog.locator('.overseas-dialog-body');
+    assert.equal(await notice.locator('li').count(), 5);
+    for (const text of ['OpenAI, L.L.C.', 'ElevenLabs Inc.', 'OpenAI OpCo, LLC', 'Google Cloud Korea LLC',
+      '통화 플랫폼 한국AI통신을 거쳐 전송됩니다', 'OpenAI 남용 감시 기록 최대 30일', 'ElevenLabs 2년', '개발자 로그 7일',
+      '동의를 거부할 수 있으며, 거부하면 AI 전화 상담을 이용할 수 없습니다.']) {
+      assert.ok((await notice.innerText()).includes(text), text);
+    }
+    assert.equal(await notice.getByRole('link', { name: 'dsar@openai.com', exact: true }).getAttribute('href'), 'mailto:dsar@openai.com');
+    assert.equal(await notice.getByRole('link', { name: 'privacy@elevenlabs.io', exact: true }).getAttribute('href'), 'mailto:privacy@elevenlabs.io');
+    assert.equal(await notice.locator('a').last().getAttribute('href'), 'https://support.google.com/policies?p=privpol_privts');
+    for (const width of [1440, 390]) {
+      await page.setViewportSize({ width, height: 1000 });
+      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+      const header = await dialog.locator('.overseas-dialog-header').boundingBox();
+      const footer = await dialog.locator('.overseas-dialog-footer').boundingBox();
+      const scroll = await notice.evaluate(element => {
+        element.scrollTop = element.scrollHeight;
+        return { top: element.scrollTop, height: element.clientHeight, total: element.scrollHeight };
+      });
+      assert.equal(scroll.top > 0, scroll.total > scroll.height);
+      assert.deepEqual(await dialog.locator('.overseas-dialog-header').boundingBox(), header);
+      assert.deepEqual(await dialog.locator('.overseas-dialog-footer').boundingBox(), footer);
+      assert.equal(await page.evaluate(() => getComputedStyle(document.body).overflow), 'hidden');
+      await notice.evaluate(element => { element.scrollTop = 0; });
+      await page.screenshot({ path: `/tmp/signup-pr94-dialog-${width}.png` });
+    }
+    await page.keyboard.press('Escape');
+    await dialog.waitFor({ state: 'hidden' });
+    assert.equal(await details.evaluate(element => element === document.activeElement), true);
+    assert.equal(await consent.isChecked(), false);
+    assert.equal(await page.locator('[name=login_name]').inputValue(), 'notice_fixture');
+    assert.equal(await page.locator('[name=password]').inputValue(), 'fixture-password-123');
+    assert.equal(await page.locator('[name=confirm_password]').inputValue(), 'fixture-password-123');
+    assert.equal(submissions.length, 0);
+    await consent.check();
+    await details.click();
+    await dialog.getByRole('button', { name: '닫기', exact: true }).click();
+    await dialog.waitFor({ state: 'hidden' });
+    assert.equal(await consent.isChecked(), true);
+    await details.click();
+    await dialog.getByRole('button', { name: '국외 이전 안내 닫기', exact: true }).click();
+    await dialog.waitFor({ state: 'hidden' });
+    for (const width of [1440, 390]) {
+      await page.setViewportSize({ width, height: 1000 });
+      await page.screenshot({ path: `/tmp/signup-compact-${width}.png`, fullPage: true });
+    }
   } finally { await page.close(); }
 });
