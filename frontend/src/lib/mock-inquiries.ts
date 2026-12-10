@@ -142,7 +142,26 @@ function fixtures(): MockRow[] {
       ] } : {}),
     })), summary_text: '맞는 반이 없어 남은 자리와 수업 시간은 질문하지 않았습니다.' },
   };
-  return [...rows, callback, noAnswer, unknown, evidence, noClass];
+  const consultRefused: MockRow = {
+    ...completed, inquiry_id: 'mock-consult-refused',
+    questions: completed.questions.filter((q) => ['shuttle', 'class_time'].includes(q.question_code)),
+    result: {
+      ...completed.result!,
+      answers: completed.result!.answers.filter((answer) => ['shuttle', 'class_time'].includes(answer.question_code)),
+      consult_accepted: null, available_times: [],
+      summary_text: '등원 차량과 수업 시간을 확인했습니다. 추가 상담은 방문 상담으로 안내받았습니다.',
+      consult: {
+        reason: 'refused',
+        reason_text: '전화로 추가 상담 가능 여부를 확정하지 않고 방문 상담을 안내했습니다.',
+        source_text: '방문해서 상담받으세요.',
+        evidence_dialogue: [
+          { turn_no: 20, speaker: 'agent', at_ms: 60000, text: '추가 상담도 가능할까요?' },
+          { turn_no: 21, speaker: 'academy', at_ms: 63000, text: '방문해서 상담받으세요.' },
+        ],
+      },
+    },
+  };
+  return [...rows, callback, noAnswer, unknown, evidence, noClass, consultRefused];
 }
 
 function load(): MockStore {
@@ -232,7 +251,7 @@ export async function mockRequest(
   if (path.startsWith('/api/inquiries/')) {
     const id = decodeURIComponent(path.split('/').pop() || '');
     const row = data.rows.find((r) => r.inquiry_id === id)
-      || fixtures().find((r) => r.inquiry_id === id && ['mock-callback-scheduled', 'mock-retry-no-answer', 'mock-callback-unknown', 'mock-evidence', 'mock-no-class'].includes(id));
+      || fixtures().find((r) => r.inquiry_id === id && ['mock-callback-scheduled', 'mock-retry-no-answer', 'mock-callback-unknown', 'mock-evidence', 'mock-no-class', 'mock-consult-refused'].includes(id));
     if (row) return structuredClone(row);
     throw Object.assign(new Error('상담을 찾을 수 없습니다.'), { status: 404 });
   }

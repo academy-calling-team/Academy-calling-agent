@@ -41,6 +41,8 @@ export interface EvidenceTurn {
 }
 
 export interface ResultEvidence {
+  reason?: string | null;
+  reason_text?: string | null;
   source_text?: string | null;
   evidence_dialogue?: EvidenceTurn[] | null;
 }
@@ -55,7 +57,6 @@ export interface InquiryAnswer extends InquiryQuestion, ResultEvidence {
   asked?: boolean;
   answered?: boolean;
   yes_no?: boolean | null;
-  reason?: string | null;
   detail?: string | null;
 }
 
@@ -146,7 +147,7 @@ export const reasons: Record<string, string> = {
 
 export const failureReasons: Record<string, string> = {
   real_test_disabled: '실통화 시험이 비활성화되어 발신하지 않았습니다.',
-  retry_exhausted: '연락 시도 한도에 도달했습니다. 실통화 시험은 자동 재발신하지 않습니다.',
+  retry_exhausted: '연락 시도 한도에 도달했습니다.',
   no_answer: '학원에서 전화를 받지 않았습니다.',
   busy: '학원이 통화 중입니다.',
   rejected: '학원에서 통화를 거절했습니다.',
@@ -179,7 +180,7 @@ export interface AnswerView {
 function refusedGuidance(detail: string, source?: string | null): string | undefined {
   const routeLine = /^(?:안내받은 경로|안내 경로|확인 경로)\s*:\s*(.+)$/;
   const channel = /홈페이지|웹사이트|공식\s*사이트|블로그|카카오톡|카톡|네이버|문자|이메일|방문|전화/;
-  const direction = /(?:확인|문의|연락|방문|전화)(?:해\s*(?:주세요|보세요|주시기 바랍니다)|하여\s*주세요|하시면\s*(?:됩니다|안내받을 수 있습니다)|하실 수 있습니다)|(?:오세요|오시면\s*안내)/;
+  const direction = /(?:확인|문의|연락|방문|전화)(?:해\s*(?:주세요|보세요|주시기 바랍니다)|하여\s*주세요|하시면\s*(?:됩니다|안내받을 수 있습니다)|하실 수 있습니다)|(?:오세요|오시면\s*안내)|방문(?:해서|하여)\s*상담(?:을)?\s*받으세요/;
 
   for (const value of [detail, source]) {
     for (const line of value?.split(/\r?\n/) ?? []) {
@@ -224,6 +225,31 @@ export function answerView(answer?: InquiryAnswer | null): AnswerView {
     return { kind: 'yes', label: /^조건:\s*\S/.test(firstLine) ? '조건부 가능' : '가능', reason: '', detail };
   }
   return { kind: 'unknown', label: '미확인', reason: '답변을 추가로 확인해야 합니다.', detail };
+}
+
+export function consultView(result?: InquiryResult | null): AnswerView {
+  const accepted = result?.consult_accepted;
+  const consult = result?.consult;
+  const view = answerView({
+    question_id: 'consult', question_code: 'consult',
+    answered: typeof accepted === 'boolean', yes_no: accepted,
+    reason: consult?.reason, detail: consult?.reason_text,
+    source_text: [consult?.source_text, ...(consult?.evidence_dialogue || []).filter((turn) => turn.speaker === 'academy').map((turn) => turn.text)]
+      .filter(Boolean).join('\n'),
+  });
+  if (typeof accepted === 'boolean') {
+    return { ...view, detail: accepted
+      ? '학원에서 추가 상담이 가능하다고 답변했습니다.'
+      : '학원에서 추가 상담이 어렵다고 답변했습니다.' };
+  }
+  return {
+    ...view,
+    label: consult?.reason === 'not_asked' ? '묻지 못함' : view.label,
+    detail: consult?.reason_text?.trim() || (consult?.reason === 'not_asked'
+      ? '통화 중 추가 상담 가능 여부를 묻지 못했습니다.'
+      : consult?.reason === 'refused' ? '추가 상담 가능 여부를 직접 확인해 주세요.'
+        : '추가 상담 가능 여부는 아직 확인되지 않았습니다.'),
+  };
 }
 
 export function inquiryPayload(form: FormValues) {
