@@ -55,7 +55,9 @@ PC 화면의 문의 접수부터 AI 통화, 결과 표시까지 공동 API로 �
 
 ## 결과물
 
-- [논문·발표 자료·보고서](deliverables/README.md)
+한국정보기술학회 2026 추계종합학술대회 대학생논문경진대회 우수논문상 은상 수상
+
+- [논문·발표 자료·발표 영상·보고서](deliverables/README.md)
 - [주차별 회의록](meetings/README.md)
 - [응답 지연 측정](experiments/latency/README.md)
 - [국외 이전 고지](docs/개인정보_국외이전_고지.md)
