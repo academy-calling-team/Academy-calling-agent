@@ -22,8 +22,10 @@
 backend/       FastAPI 서버, 발신 큐, 결과 저장 (MySQL)
 voice/         ClawOps 음성 워커, 질문 문장 생성, 결과 추출
 frontend/      문의 입력, 결과 조회 화면 (React)
+infra/         공동 서버 배포와 운영 설정
 docs/          설계 문서, API 명세, 데이터 명세, 테스트 기준
-experiments/   음성인식 비교, 응답 지연 측정 같은 실험 기록과 결과
+experiments/   음성 플랫폼 응답 지연 측정 기록과 분석 스크립트
+deliverables/  논문, 발표 자료, 보고서
 meetings/      주차별 회의록
 prompts/       생성형 AI 사용 기록 (과목 요건)
 ```
@@ -43,9 +45,17 @@ prompts/       생성형 AI 사용 기록 (과목 요건)
 
 ## 백엔드·프론트엔드 연동
 
-공동 API와 음성 목업 워커를 이용해 PC 화면의 문의 접수부터 결과 표시까지 연결한 개발 구성입니다. 실제 전화는 발신하지 않습니다.
+PC 화면의 문의 접수부터 AI 통화, 결과 표시까지 공동 API로 연결되어 있습니다. 기본 설정에서는 목업 워커가 가짜 결과를 보내고 실제 전화는 걸지 않습니다. 실제 발신은 허용한 번호와 조건을 모두 갖췄을 때만 합니다.
 
 - [프론트 실행](frontend/README.md)
 - [공동 주소·개인 시험 환경](docs/collaboration/README.md)
 - [ClawOps 운영 기준과 과거 비교 자료](docs/음성_엔진_운영기준.md)
+- [실제 통화 워커](voice/call_worker/README.md)
 - [서버 운영·배포](docs/collaboration/서버_운영과_배포.md)
+
+## 결과물
+
+- [논문·발표 자료·보고서](deliverables/README.md)
+- [응답 지연 측정](experiments/latency/README.md)
+- [국외 이전 고지](docs/개인정보_국외이전_고지.md)
+- [생성형 AI 사용 기록](prompts/README.md)
