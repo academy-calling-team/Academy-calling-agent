@@ -7,30 +7,22 @@
 
 ## 프롬프트
 
-입력한 내용을 그대로 옮겼다. 공개 저장소라 이메일 주소와 학교 담당자 정보는 `[ ]`로 가렸고, 긴 붙여넣기는 무엇을 붙였는지만 적었다.
+주요 프롬프트만 추렸다. `[ ]`는 입력을 요약하거나 가린 것이다. 문장 다듬기에는 humanizer 스킬을, 원고 정리에는 remove-ai-marks 스킬도 썼다.
 
 ### 1. 문장 검수와 날짜 정리 (10/19)
 
 ```
-/humanizer 최종 검수해줘
+[짧게 끊긴 문장을 찾아 빼거나 앞뒤 문장과 합치도록 요청]
 ```
 
 ```
-[딩옌 이메일] 이걸로 딩옌님 이메일 바꿔주고, 학생 5명의 영어 이름은 저거 맞는 것 같아. 진행안한 나머지 마저 진행해줘. 그리고 서론은 밑 페이지로 내리자.
-```
-
-```
-/humanizer AI의 응답이 늦거나 말이 끊기면 통화가 어색해진다. 이거 문장이 너무 짧아서 이상한데 아예 빼거나 다른 문장으로 합치거나 해줘. 이런식의 문장이 더 있는지 확인하고 마찬가지로 수정해줘
-```
-
-```
-10월 19일, 10월 15일에 ~~했다 같은 실제 날짜는 빼는게 좋을 것 같은데.
+[본문에서 실제 날짜를 빼도록 요청]
 ```
 
 ### 2. 검토 프롬프트 반복 (10/19)
 
 ```
-ㅇㅇ 같이 올려서 고치고 다음 3가지 프롬프트 실행->수정을 반복해.
+다음 3가지 프롬프트 실행->수정을 반복해.
 
 1. Review this paragraph for logical flow. Does the argument progress clearly from premise to evidence to conclusion? Identify any gaps in reasoning.
 2. Read this section as a hostile reviewer for 한국정보기술학회.List the five weakest points in order of severity, quote the exact sentence each weakness lives in, and say what evidence or rewording would fix it.
@@ -41,26 +33,14 @@
 논문 실제로 존재하는 논문인지, 본문 내용을 참고해서 적절한 곳에 인용되었는지 살펴봐
 ```
 
-```
-/remove-ai-marks 논문 함 확인해서 수정해줘
-```
-
 ### 3. HWP 표준양식으로 옮기기 (10/19)
 
 ```
-hwp로 어케옮겨야함?
+[HWP 파일을 올리고 양식과 어긋난 곳, 6쪽을 5쪽으로 줄이는 방법 질문]
 ```
 
 ```
-[HWP 파일] 현재 이렇게 했는데 양식 내가 못맞춘 부분 다 지적해주고 현재 6페이지인데 어떻게 할지 생각해줘
-```
-
-```
-[HWP 파일] 다시 처음부터 양식보고 안맞는거 있는지 확인하고 지금 참고문헌 8만 6페이지에 있는데 뭘 줄여야할지 생각해봐
-```
-
-```
-/humanizer [영문 초록 붙여넣음] 이거 좀 더 줄여봐
+[영문 초록을 붙여 넣고 줄이도록 요청]
 ```
 
 머리말·쪽 번호가 안 보이는 문제, 표 2 때문에 쪽이 넘어가는 문제도 HWP 파일을 올리며 물었다.
@@ -68,15 +48,11 @@ hwp로 어케옮겨야함?
 ### 4. 실통화 결과 반영 (10/19)
 
 ```
-[김규림이 보낸 실통화 시험 결과 정리 붙여넣음] 그렇다는데 내용 변경 해야할까?
+[실통화 시험 결과 정리를 붙여 넣고 논문에 반영할 곳 질문]
 ```
 
 ```
-정확한 건수 3 테스트 당시 32 라는데
-```
-
-```
-[대본 H를 지연 분석에서 뺀 이유를 한 문장 넣자는 검토 의견 붙여넣음] 이라는데
+[대본 H를 지연 분석에서 뺀 이유를 한 문장 넣자는 검토 의견 전달]
 ```
 
 ### 5. 지도교수님 코멘트 반영 (10/20)
@@ -98,11 +74,11 @@ hwp로 어케옮겨야함?
 
 [영문 이름 표기, 저자 소속, 등록비, 대면 회의에 대한 교수님 답변]
 
-/humanizer 이름이랑 저자소속은 내가 바꾸고 있을테니까 나머지 수정해줘
+[이름과 저자 소속을 뺀 나머지 수정 요청]
 ```
 
 ```
-/humanizer 다음 프롬프트를 모든 글에 순서대로 3번실행해줘
+다음 프롬프트를 모든 글에 순서대로 3번실행해줘
 
 1. Review this paragraph for logical flow. Does the argument progress clearly from premise to evidence to conclusion? Identify any gaps in reasoning.
 2. Reduce this paragraph without losing any claim, number, or citation. Keep the academic register
@@ -112,7 +88,7 @@ and my terminology.
 ```
 
 ```
-[HWP에서 뽑은 PDF] 이걸로 하면되지? 최종점검 부탁해
+[HWP에서 뽑은 PDF 최종 점검 요청]
 ```
 
 ## 결과를 어떻게 썼는지
